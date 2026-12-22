@@ -279,6 +279,7 @@ function sync(quiet) {
   const c = mode === 'case', page = PS.el ? PS.el.id.slice(5) : '', slug = c ? DATA[cur].slug : page;
   document.body.classList.toggle('case', c); home.inert = mode !== 'home'; $('#hits').inert = !!page;
   for (const a of menu.links) a.dataset.go === (page || 'work') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  Like.show(c ? DATA[cur] : null);
   document.title = slug ? `${c ? DATA[cur].title : page[0].toUpperCase() + page.slice(1)} — portfolio motion prototype` : 'Portfolio motion prototype';
   if (location.hash.slice(1) === slug) return;
   try { if (quiet) location.replace('#' + slug); else location.hash = slug; } catch {}
@@ -330,7 +331,7 @@ stage.addEventListener('pointerdown', onDown); $('#pages').addEventListener('poi
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
     mouse.tx = e.clientX / W - .5; mouse.ty = e.clientY / H - .5;
-    const on = inDock(e.clientX, e.clientY) && !e.target.closest?.('aside,#menu,#logo');
+    const on = inDock(e.clientX, e.clientY) && !e.target.closest?.('aside,#menu,#logo,#likeBtn');
     dock.on = on; if (on) dock.c = mobile ? e.clientX : e.clientY;
     stage.style.cursor = on ? 'pointer' : '';
     return;
