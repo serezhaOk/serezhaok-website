@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio motion prototype</title>
+<meta name="claude:search" content="Interactive motion prototype of a designer portfolio. Project previews scroll in a staggered two-column grid under a fisheye lens; clicking one grows it into a case study while the rest fly into a thumbnail dock on the left. Pulling past the end of a case opens the next one. A settings panel in Russian tunes lens, springs and scroll resistance. White page, large grotesque type.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500&family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <nav id="hits" aria-label="Projects"></nav>
+  <section id="home">
+    <div class="intro">
+      <h1>Product &amp; Interaction Designer with 12 years of experience in UX, motion, and building systems.</h1>
+      <p>Live in Portugal. Work Worldwide.</p>
+    </div>
+    <footer>
+      <h2>Let's talk</h2>
+      <nav aria-label="Contacts">
+        <a href="https://www.linkedin.com/in/sergey-diuzhev-988b3aa7/">LinkedIn</a>
+        <a href="https://t.me/serezhaok">Telegram</a>
+        <a href="https://www.are.na/sergei-d/channels">Are.na</a>
+        <a href="https://www.instagram.com/srzh_dzhv/">Instagram</a>
+      </nav>
+    </footer>
+  </section>
+  <div id="docs"></div>
+  <div id="caps" aria-hidden="true"></div>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <a id="nextHit" href="#" tabindex="-1" aria-hidden="true"></a>
+  <div id="tip" aria-hidden="true"><b></b><span></span></div>
+</div>
+<header>
+  <a id="logo" href="#">Sergey Diuzhev</a>
+  <button id="close" type="button">All projects</button>
+</header>
+<aside lang="ru">
+  <button id="tuneBtn" type="button" aria-expanded="false" aria-controls="tune"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 6h8m5 0h3M2 14h3m5 0h8"/><circle cx="12.5" cy="6" r="2.3"/><circle cx="7.5" cy="14" r="2.3"/></svg><span>Настройки</span></button>
+  <form id="tune" hidden></form>
+</aside>
+<p id="nogl" lang="ru" hidden>Прототипу нужен WebGL 2. Откройте его в свежей версии Chrome, Safari или Firefox с включённым аппаратным ускорением.</p>
+<script src="data.js"></script>
+<script src="gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

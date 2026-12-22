@@ -1,0 +1,534 @@
+{
+/* ───────── Настройки движения ───────── */
+const DEF = { lens: 1, zoom: .14, boost: .35, resp: .62, bounce: .16, stagger: 16, bend: 1, smooth: 9, resist: 420, dock: .8, radius: 6 };
+const PRESETS = {
+  'Спокойно': { ...DEF, lens: .7, boost: .15, resp: .9, bounce: 0, stagger: 22, bend: .5, smooth: 6 },
+  'По умолчанию': DEF,
+  'Резво': { ...DEF, lens: 1.25, boost: .6, resp: .46, bounce: .3, stagger: 9, bend: 1.7, smooth: 13, resist: 300, dock: 1.1 },
+};
+const KEY = 'portfolio-motion-1';
+const P = { ...DEF };
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in DEF) if (Number.isFinite(s[k])) P[k] = s[k]; } catch {}
+let slow = false;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ───────── Утилиты ───────── */
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = t => t * t * (3 - 2 * t);
+const damp = (a, b, l, dt) => b + (a - b) * Math.exp(-l * dt);
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const rich = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/\[(.+?)\]\((https:.+?)\)/g, '<a href="$2">$1</a>');
+
+const DATA = window.PROJECTS, n = DATA.length;
+const wrap = i => (i + n) % n;
+const KEYS = ['x', 'y', 'w', 'h', 'l', 'r'];
+const LAG = { x: .92, y: 1.12, w: 1, h: 1.04, l: .8, r: 1 }; // разная скорость осей даёт дугу вместо прямой
+
+const stage = $('#stage'), home = $('#home'), docs = $('#docs'), tip = $('#tip'), nextHit = $('#nextHit');
+const GL = createGL($('#gl'));
+if (!GL) $('#nogl').hidden = false;
+
+/* ───────── Состояние ───────── */
+let W = innerWidth, H = innerHeight, mobile = false, G = {};
+let mode = 'home', cur = 0, last = -1, openedFrom = -1, homeAmt = 1;
+const HS = { p: 0, t: 0, v: 0, max: 0 };                   // скролл главной
+const CS = { p: 0, t: 0, v: 0, max: 0, spring: false };    // скролл кейса
+let pull = 0, pullV = 0, armed = false, lastInput = 0, lastWheel = -1e4, lastAbs = 0, touching = false, flick = 0;
+let nextA = 0, nextG = 0, prevA = 0, lensV = 0;
+const dock = { c: 0, on: false, amt: 0, idx: -1, s: [], q: [], base: 0, tipQ: 0 };
+
+const tiles = DATA.map((d, i) => {
+  const hit = document.createElement('a');
+  hit.href = '#' + d.slug; hit.setAttribute('aria-label', `${d.title}, ${d.role}`); hit.draggable = false;
+  $('#hits').append(hit);
+  const cap = document.createElement('span');
+  cap.innerHTML = `${esc(d.title)}<i>${esc(d.role)}</i>`; $('#caps').append(cap);
+  const zero = () => ({ x: 0, y: 0, w: 0, h: 0, l: 0, r: 0 });
+  const t = { i, d, hit, cap, pose: zero(), off: zero(), vel: zero(), delay: 0, a: 1, ghost: 0, hov: 0, over: false, foc: false,
+    m: { tex: GL && GL.texture(), color: d.color, ready: 0, ar: 1, loaded: false } };
+  hit.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') t.over = true; });
+  hit.addEventListener('pointerleave', () => { t.over = false; });
+  hit.addEventListener('focus', () => {
+    if (!hit.matches(':focus-visible')) return;
+    t.foc = true;
+    if (mode === 'home') { const g = G.grid[i]; HS.t = i < G.intro.length && HS.t < H * .3 ? HS.t : clamp(g.y - H / 2, 0, HS.max); }
+  });
+  hit.addEventListener('blur', () => { t.foc = false; });
+  hit.addEventListener('click', e => { e.preventDefault(); if (!moved) open(i); });
+  return t;
+});
+
+/* ───────── Раскладка ───────── */
+function layout() {
+  W = innerWidth; H = innerHeight; mobile = W < 810;
+  // Плитка: две колонки, правая сдвинута вниз, у каждой карточки своя ширина и край
+  const cw = mobile ? W * .96 : Math.min(W * .76, 1360), gap = cw * (mobile ? .045 : .05), col = (cw - gap) / 2;
+  const y = [H * 1.02, H * 1.02 + (mobile ? 90 : col * .34)], grid = [];
+  DATA.forEach((d, i) => {
+    const c = i % 2, w = col * (mobile ? mix(d.f, 1, .4) : d.f), h = w / d.ar, x0 = W / 2 - cw / 2 + c * (col + gap);
+    const x = x0 + (d.side < 0 ? 0 : d.side > 0 ? col - w : (col - w) / 2) + w / 2;
+    grid.push({ x, y: y[c] + h / 2, w, h });
+    y[c] += h + (mobile ? 78 : 118);
+  });
+  // Первый экран: пять превью вокруг текста
+  const F = mobile
+    ? [[.24, .17, .36], [.77, .24, .4], [.2, .8, .34], [.72, .78, .42], [.44, .97, .3]]
+    : [[.17, .27, .19], [.81, .24, .2], [.14, .76, .14], [.87, .77, .17], [.47, .97, .15]];
+  const intro = F.map(([x, yy, w], i) => ({ x: x * W, y: yy * H, w: w * W, h: Math.min(w * W / DATA[i].ar, H * .36) }))
+    .map((p, i) => ({ ...p, w: Math.min(p.w, p.h * DATA[i].ar) }));
+  const caseW = mobile ? W - 32 : Math.min(1040, W - 260);
+  const foot = Math.max(...y) + 140;
+  G = { grid, intro, caseW, foot, top: mobile ? 72 : 92 };
+  $('.intro').style.top = H * (mobile ? .5 : .51) + 'px';
+  $('footer', home).style.top = foot + 'px';
+  HS.max = foot + $('footer', home).offsetHeight - H;
+  HS.t = clamp(HS.t, 0, HS.max); HS.p = clamp(HS.p, 0, HS.max);
+  // Столбик слева, на телефоне — лента снизу
+  if (mobile) { dock.pitch = Math.min(40, (W - 24) / n); dock.size = dock.pitch - 3; dock.start = (W - dock.pitch * n) / 2; dock.edge = H - 14; }
+  else { dock.pitch = Math.min(46, (H - 118) / n); dock.size = dock.pitch - 6; dock.start = Math.max(76, (H - dock.pitch * n) / 2); dock.edge = 24; }
+  document.documentElement.style.setProperty('--cw', caseW + 'px');
+  for (const d of docCache.values()) sizeDoc(d);
+  if (mode === 'case') measure();
+}
+const heroH = i => Math.min(G.caseW / clamp(tiles[i].m.ar0 || 1.4, 1.3, 1.78), H * (mobile ? .6 : .7));
+
+/* Dock: рядом с курсором превью растут и раздвигают соседей, точка под курсором стоит на месте */
+function solveDock() {
+  const u = clamp((dock.c - dock.start) / dock.pitch - .5, -.5, n - .5), gap = dock.pitch - dock.size;
+  let q = 0, at = 0;
+  for (let j = 0; j < n; j++) {
+    const s = dock.size * (1 + P.dock * (mobile ? 1.5 : 1) * dock.amt * Math.exp(-(((j - u) / 1.35) ** 2)));
+    dock.s[j] = s; dock.q[j] = q + (s + gap) / 2;
+    if (u + .5 >= j && u + .5 <= j + 1) at = q + (u + .5 - j) * (s + gap);
+    q += s + gap;
+  }
+  const shift = dock.start + (u + .5) * dock.pitch - at;
+  for (let j = 0; j < n; j++) dock.q[j] += shift;
+  dock.idx = clamp(Math.round(u), 0, n - 1);
+}
+function slot(i) {
+  const s = dock.s[i], q = dock.q[i];
+  const r = Math.min(P.radius, s * .16);
+  return mobile ? { x: q, y: dock.edge - s / 2, w: s, h: s, l: 0, r } : { x: dock.edge + s / 2, y: q, w: s, h: s, l: 0, r };
+}
+function homePose(i) {
+  const g = G.grid[i], a = { x: g.x, y: g.y - HS.p, w: g.w, h: g.h, l: 1, r: P.radius };
+  const b = G.intro[i];
+  if (!b) return a;
+  const t = smooth(clamp((HS.p / H - i * .05) / .8)), k = (i % 3 + 1) * 7 * (1 - t);
+  return { x: mix(b.x + mouse.x * k, a.x, t), y: mix(b.y - HS.p * .3 + mouse.y * k, a.y, t), w: mix(b.w, a.w, t), h: mix(b.h, a.h, t), l: 1, r: P.radius };
+}
+const pullShift = () => Math.sign(pullV) * H * .2 * (1 - Math.exp(-1.6 * Math.abs(pullV) / P.resist)) / .8; // чем дальше, тем туже
+const caseY = () => G.top - CS.p - pullShift();
+const heroPose = (i, top, g = 1) => ({ x: W / 2, y: top + heroH(i) * g / 2, w: G.caseW * g, h: heroH(i) * g, l: 0, r: P.radius });
+const target = i => mode === 'home' ? homePose(i) : i === cur ? heroPose(i, caseY()) : slot(i);
+const nextPose = () => heroPose(wrap(cur + 1), caseY() + docH(cur), .84 + .16 * nextG);
+
+/* Та же линза, что в шейдере, — для подписей и зон клика */
+const lensNow = () => ({ k: Math.max(.001, P.lens + P.boost * lensV), z: P.zoom, R: Math.hypot(W, H) / 2 });
+function bendPt(x, y, l, L) {
+  x -= W / 2; y -= H / 2;
+  const t = L.k * Math.hypot(x, y) / L.R, f = mix(1, (1 + L.z) * (t < 1e-4 ? 1 : Math.atan(t) / t), l);
+  return [x * f + W / 2, y * f + H / 2];
+}
+
+/* ───────── Документы кейсов ───────── */
+const docCache = new Map();
+let mounted = [];
+const seen = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting && !calm.matches) e.target.play().catch(() => {}); else e.target.pause();
+}));
+const grown = new ResizeObserver(() => { for (const d of docCache.values()) if (d.el.isConnected) d.h = d.el.offsetHeight; if (mode === 'case') measure(); });
+function makeDoc(i) {
+  if (docCache.has(i)) return docCache.get(i);
+  const p = DATA[i], el = document.createElement('article');
+  el.className = 'doc'; el.tabIndex = -1;
+  const img = m => m.v
+    ? `<video muted loop playsinline preload="none" poster="${m.src}" src="${m.v}" style="aspect-ratio:${m.ar}"></video>`
+    : `<img alt="" decoding="async" src="${m.src}" style="aspect-ratio:${m.ar}">`;
+  const B = { h2: b => `<h2>${esc(b.text)}</h2>`, h3: b => `<h3>${esc(b.text)}</h3>`, p: b => `<p class="t">${rich(b.text)}</p>`,
+    list: b => `<ul>${b.items.map(x => `<li>${rich(x)}</li>`).join('')}</ul>`,
+    media: b => `<div class="m c${b.cols}" style="grid-template-columns:repeat(${b.cols},minmax(0,1fr))">${b.items.map(img).join('')}</div>` };
+  el.innerHTML = `<div class="hero"></div><div class="body"><h1>${esc(p.title)}</h1><p class="role">${esc(p.role)}</p>`
+    + (p.draft ? '<p class="draft">Draft page: text and images are placeholders from existing cases.</p>' : '')
+    + (p.meta.length ? `<dl>${p.meta.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : '')
+    + p.blocks.map(b => B[b.t](b)).join('')
+    + `<div class="next"><span>Next project</span><i></i></div></div>`;
+  [...$('.body', el).children].forEach((c, k) => c.style.setProperty('--n', Math.min(k, 6)));
+  el.querySelectorAll('video').forEach(v => { v.muted = true; seen.observe(v); });
+  const d = { i, el, h: 0, y: 0 };
+  docCache.set(i, d); sizeDoc(d); grown.observe(el);
+  return d;
+}
+function sizeDoc(d) { $('.hero', d.el).style.height = heroH(d.i) + (mobile ? 24 : 36) + 'px'; if (d.el.isConnected) d.h = d.el.offsetHeight; }
+const docH = i => docCache.get(i)?.h || H;
+function measure() { CS.max = Math.max(0, G.top + docH(cur) - H * (mobile ? .74 : .8)); if (!CS.spring) CS.t = clamp(CS.t, 0, CS.max); }
+/* Держим в DOM три кейса подряд: прошлый, текущий, следующий — поэтому переход бесшовный */
+function mount(fresh) {
+  const want = [wrap(cur - 1), cur, wrap(cur + 1)];
+  for (const d of mounted) if (!want.includes(d.i) || fresh) { const e = d.el; if (fresh) leave(e); else e.remove(); }
+  mounted = want.map(makeDoc);
+  for (const d of mounted) {
+    const el = d.el;
+    clearTimeout(el.bye); el.classList.remove('out');
+    if (fresh) el.classList.add('pre');
+    docs.append(el); d.h = el.offsetHeight; el.inert = d.i !== cur;
+    if (fresh) { el.offsetWidth; el.classList.remove('pre'); }
+  }
+  measure();
+}
+function leave(el) { // уходящий текст гаснет копией, чтобы сам документ можно было сразу открыть снова
+  const r = el.getBoundingClientRect();
+  if (r.bottom > 0 && r.top < H) {
+    const c = el.cloneNode(true); c.inert = true; c.querySelectorAll('video').forEach(v => v.removeAttribute('src'));
+    docs.append(c); c.offsetWidth; c.classList.add('out'); setTimeout(() => c.remove(), 220);
+  }
+  el.remove();
+}
+
+/* ───────── Переходы ───────── */
+/* Цель меняется мгновенно, а разница «где был — куда надо» затухает пружиной.
+   Поэтому переход можно прервать в любой момент, а скролл не отстаёт. */
+function retarget(change, delay = () => 0) {
+  const from = tiles.map(t => ({ ...t.pose }));
+  if (mode === 'home') { // то, что за экраном, стартует от его края, а не издалека
+    const L = lensNow();
+    from.forEach((p, i) => {
+      const y = bendPt(p.x, p.y, p.l, L)[1];
+      if (y < -p.h / 2 - 20 || y > H + p.h / 2 + 20) Object.assign(p, { y: y < 0 ? -p.h / 2 : H + p.h / 2, l: 0 });
+    });
+  }
+  change(); solveDock();
+  tiles.forEach((t, i) => {
+    const to = target(i);
+    for (const k of KEYS) t.off[k] = from[i][k] - to[k];
+    t.delay = calm.matches || Math.hypot(t.vel.x, t.vel.y) > 60 ? 0 : delay(i);
+  });
+}
+const rank = (c) => { // очередь вылета: ближние к выбранному раньше
+  const d = tiles.map((t, i) => [Math.hypot(t.pose.x - tiles[c].pose.x, t.pose.y - tiles[c].pose.y), i]).sort((a, b) => a[0] - b[0]);
+  const r = []; d.forEach(([, i], k) => r[i] = k); return i => r[i] * P.stagger / 1000;
+};
+function stopScroll() { pull = pullV = flick = 0; armed = false; CS.v = 0; CS.spring = false; }
+function open(i, quiet) {
+  if (mode === 'case' && i === cur) { CS.t = 0; pull = 0; return; }
+  const fromHome = mode === 'home';
+  if (fromHome) openedFrom = i;
+  retarget(() => { last = fromHome ? -1 : cur; mode = 'case'; cur = i; stopScroll(); CS.p = CS.t = 0; mount(true); nextA = nextG = prevA = 0; }, fromHome ? rank(i) : undefined);
+  sync(quiet);
+  if (!quiet) docCache.get(i).el.focus({ preventScroll: true });
+}
+function goHome(quiet) {
+  if (mode === 'home') { HS.t = 0; return; }
+  retarget(() => {
+    if (cur !== openedFrom) HS.p = HS.t = clamp(G.grid[cur].y - H / 2, 0, HS.max);
+    last = cur; mode = 'home'; stopScroll(); mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false;
+  }, rank(cur));
+  sync(quiet);
+  tiles[last].hit.focus({ preventScroll: true });
+}
+/* Дотянули конец кейса: следующая обложка уже на экране, просто становится текущей */
+function commit(dir) {
+  const old = cur, to = wrap(cur + dir), s = CS.p + pullShift(), np = nextPose(), op = heroPose(cur, caseY());
+  const jump = dir > 0 ? -docH(old) : docH(to);
+  cur = to; last = old; pull = pullV = 0; flick = 0; armed = false;
+  mount(false);
+  CS.p = s + jump; CS.t = dir > 0 ? 0 : CS.max; CS.v = 0; CS.spring = true; prevA = dir > 0 ? 1 : 0;
+  const a = tiles[to], b = tiles[old];
+  const put = (t, pose) => { const g = target(t.i); for (const k of KEYS) { t.off[k] = pose[k] - g[k]; t.vel[k] = 0; } t.pose = { ...pose }; t.delay = 0; };
+  a.ghost = 1; a.a = 1;
+  if (dir > 0) {
+    put(a, np); put(b, { ...op, y: Math.max(op.y, -op.h / 2 - 10) }); nextA = 0; nextG = 0;
+  } else {
+    put(a, heroPose(to, caseY())); put(b, slot(old)); b.a = b.ghost; nextA = 1; nextG = 1;
+  }
+  sync(true);
+}
+function sync(quiet) {
+  const c = mode === 'case', slug = c ? DATA[cur].slug : '';
+  document.body.classList.toggle('case', c); home.inert = c;
+  document.title = c ? `${DATA[cur].title} — portfolio motion prototype` : 'Portfolio motion prototype';
+  if (location.hash.slice(1) === slug) return;
+  try { if (quiet) location.replace('#' + slug); else location.hash = slug; } catch {}
+}
+addEventListener('hashchange', () => {
+  const i = DATA.findIndex(d => d.slug === location.hash.slice(1));
+  if (i >= 0) { if (mode === 'home' || i !== cur) open(i, true); } else if (mode === 'case') goHome(true);
+});
+
+/* ───────── Ввод ───────── */
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+function scrollBy(dy, fresh) {
+  const now = performance.now(); lastInput = now;
+  if (mode === 'home') { HS.t = clamp(HS.t + dy, 0, HS.max); return; }
+  if (fresh) {
+    if (CS.spring) { CS.spring = false; CS.v = 0; CS.t = clamp(CS.p, 0, CS.max); }
+    // тянуть край можно только новым жестом: инерция прошлого сюда не проходит
+    armed = (dy > 0 && CS.p > CS.max - 6) || (dy < 0 && CS.p < 6);
+  }
+  if (CS.spring) return;
+  if (pull && Math.sign(dy) !== Math.sign(pull)) { const s = Math.sign(pull); pull += dy; if (Math.sign(pull) !== s) pull = 0; return; }
+  const t = CS.t + dy; CS.t = clamp(t, 0, CS.max);
+  if (armed) { pull += t - CS.t; if (Math.abs(pull) >= P.resist) commit(Math.sign(pull)); }
+}
+addEventListener('wheel', e => {
+  if (e.target.closest?.('#tune') || e.ctrlKey) return;
+  e.preventDefault();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? H : 1), a = Math.abs(dy);
+  // новый жест: была пауза или инерция затухла и снова ускорилась
+  // время берём из события: просевший кадр не должен сойти за паузу
+  const fresh = e.timeStamp - lastWheel > 150 || (lastAbs < 12 && a > lastAbs * 3 + 12);
+  lastAbs = a; lastWheel = e.timeStamp; scrollBy(dy, fresh);
+}, { passive: false });
+
+const inDock = (x, y) => mode === 'case' && (mobile
+  ? y > dock.edge - dock.size - 14
+  : x < dock.edge + dock.size * (dock.amt > .3 ? 1 + P.dock : 1) + 14 && y > dock.start - 12 && y < dock.start + dock.pitch * n + 12);
+let moved = false, down = null, scrub = false;
+stage.addEventListener('pointerdown', e => {
+  moved = false;
+  if (e.pointerType === 'mouse') return;
+  down = { id: e.pointerId, y: e.clientY, x: e.clientX, y0: e.clientY, x0: e.clientX, t: e.timeStamp, v: 0 }; flick = 0;
+  if (inDock(e.clientX, e.clientY)) { scrub = true; dock.on = true; dock.c = mobile ? e.clientX : e.clientY; }
+  else { touching = true; armed = false; }
+});
+addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') {
+    mouse.tx = e.clientX / W - .5; mouse.ty = e.clientY / H - .5;
+    const on = inDock(e.clientX, e.clientY) && !e.target.closest?.('aside,header');
+    dock.on = on; if (on) dock.c = mobile ? e.clientX : e.clientY;
+    stage.style.cursor = on ? 'pointer' : '';
+    return;
+  }
+  if (!down || e.pointerId !== down.id) return;
+  if (Math.hypot(e.clientX - down.x0, e.clientY - down.y0) > 8) moved = true;
+  if (scrub) { dock.c = mobile ? e.clientX : e.clientY; return; }
+  if (!moved) return;
+  const dy = down.y - e.clientY, dt = Math.max(1, e.timeStamp - down.t);
+  down.v = mix(down.v, dy / dt, .5);
+  scrollBy(dy * (armed ? 2 : 1), !down.go); down.go = true;
+  down.y = e.clientY; down.t = e.timeStamp;
+});
+const up = e => {
+  if (!down || e.pointerId !== down.id) return;
+  if (scrub) { solveDock(); if (e.type === 'pointerup') open(dock.idx); dock.on = false; moved = true; }
+  else if (moved && !armed && e.timeStamp - down.t < 60) flick = down.v * 1000;
+  touching = scrub = false; down = null;
+};
+addEventListener('pointerup', up); addEventListener('pointercancel', up);
+document.documentElement.addEventListener('pointerleave', () => { dock.on = false; });
+stage.addEventListener('click', e => { // в столбике выбирает курсор, а не попадание в картинку
+  if (moved) { e.preventDefault(); e.stopPropagation(); return; }
+  if (e.detail && inDock(e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); solveDock(); open(dock.idx); }
+}, true);
+nextHit.addEventListener('click', e => { e.preventDefault(); if (mode === 'case') commit(1); });
+$('#logo').addEventListener('click', e => { e.preventDefault(); goHome(); });
+$('#close').addEventListener('click', () => goHome());
+docs.addEventListener('focusin', e => {
+  if (e.target.matches('.doc') || !e.target.matches(':focus-visible')) return;
+  const r = e.target.getBoundingClientRect(); if (r.top < 80 || r.bottom > H - 80) CS.t = clamp(CS.p + r.top - H / 2, 0, CS.max);
+});
+addEventListener('keydown', e => {
+  if (e.target.closest?.('#tune') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const go = { ArrowDown: 110, ArrowUp: -110, PageDown: H * .85, PageUp: -H * .85, Home: -1e6, End: 1e6 }[e.key]
+    ?? (e.key === ' ' && !e.target.closest?.('a,button') ? H * (e.shiftKey ? -.85 : .85) : 0);
+  if (Math.abs(go) === 1e6) { if (mode === 'home') HS.t = go > 0 ? HS.max : 0; else { stopScroll(); CS.t = go > 0 ? CS.max : 0; } e.preventDefault(); }
+  else if (go) { e.preventDefault(); scrollBy(go, !e.repeat); }
+  else if (mode === 'case') {
+    if (e.key === 'Escape') goHome();
+    if (e.key === 'ArrowRight') open(wrap(cur + 1));
+    if (e.key === 'ArrowLeft') open(wrap(cur - 1));
+  }
+});
+addEventListener('resize', () => { layout(); tiles.forEach(t => { for (const k of KEYS) t.off[k] = 0; }); });
+
+/* ───────── Кадр ───────── */
+function spring(t, dt) {
+  if (t.delay > 0) { t.delay -= dt; return; }
+  if (calm.matches) { for (const k of KEYS) t.off[k] = t.vel[k] = 0; return; }
+  for (const k of KEYS) {
+    const w = 2 * Math.PI / (P.resp * LAG[k]), c = 2 * (1 - P.bounce) * w;
+    for (let left = dt; left > 1e-6; left -= 1 / 240) {
+      const s = Math.min(left, 1 / 240);
+      t.vel[k] += (-w * w * t.off[k] - c * t.vel[k]) * s; t.off[k] += t.vel[k] * s;
+    }
+  }
+}
+const BAR = { tex: tiles[0].m.tex, color: [255, 255, 255], ready: 0, ar: 1 };
+let prev = performance.now(), sig = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const real = Math.min((now - prev) / 1000, .05); prev = now;
+  if (real > 0) step(real * (slow ? .2 : 1), now);
+}
+function step(dt, now) {
+  /* скролл */
+  if (flick) { const d = flick * dt; flick = Math.abs(flick) < 20 ? 0 : flick * Math.exp(-2.6 * dt); if (mode === 'home') HS.t = clamp(HS.t + d, 0, HS.max); else if (!CS.spring) CS.t = clamp(CS.t + d, 0, CS.max); }
+  const lam = touching || flick ? 40 : P.smooth, was = HS.p;
+  if (mode === 'home') HS.p = damp(HS.p, HS.t, lam, dt);
+  lensV = damp(lensV, clamp(Math.abs(HS.p - was) / dt / 3000), 8, dt);
+  if (calm.matches) lensV = 0;
+  if (CS.spring) {
+    const w = 2 * Math.PI / (calm.matches ? .05 : P.resp * 1.25);
+    for (let left = dt; left > 1e-6; left -= 1 / 240) { const s = Math.min(left, 1 / 240); CS.v += (w * w * (CS.t - CS.p) - 2 * w * CS.v) * s; CS.p += CS.v * s; }
+    if (Math.abs(CS.t - CS.p) < .3 && Math.abs(CS.v) < 5) { CS.p = CS.t; CS.v = 0; CS.spring = false; }
+  } else CS.p = damp(CS.p, CS.t, lam, dt);
+  if (pull && !touching && now - lastInput > 220) { pull = damp(pull, 0, 9, dt); if (Math.abs(pull) < .5) pull = 0; }
+  pullV = damp(pullV, pull, touching ? 40 : 16, dt);
+  nextG = damp(nextG, clamp(pullV / P.resist), 14, dt);
+  homeAmt = damp(homeAmt, mode === 'home' ? 1 : 0, mode === 'home' ? 6 : 14, dt);
+  mouse.x = damp(mouse.x, calm.matches ? 0 : mouse.tx, 5, dt); mouse.y = damp(mouse.y, calm.matches ? 0 : mouse.ty, 5, dt);
+
+  /* столбик */
+  const foc = mode === 'case' ? tiles.findIndex(t => t.foc) : -1;
+  if (foc >= 0 && !dock.on) dock.c = dock.start + (foc + .5) * dock.pitch;
+  dock.amt = damp(dock.amt, dock.on || foc >= 0 ? 1 : 0, 14, dt); if (dock.amt < .001) dock.amt = 0;
+  solveDock();
+
+  /* позы */
+  const L = lensNow();
+  for (const t of tiles) {
+    spring(t, dt);
+    const g = target(t.i); for (const k of KEYS) t.pose[k] = g[k] + t.off[k];
+    t.pose.w = Math.max(1, t.pose.w); t.pose.h = Math.max(1, t.pose.h); t.pose.l = clamp(t.pose.l);
+    t.hov = damp(t.hov, mode === 'home' && (t.over || t.foc) ? 1 : 0, 9, dt);
+    t.a = damp(t.a, 1, 10, dt);
+    // след в столбике на месте открытого проекта: полупрозрачный
+    const far = mode === 'case' ? clamp(Math.hypot(t.pose.x - slot(t.i).x, t.pose.w - dock.s[t.i]) / 120) : 0;
+    t.ghost = mode === 'case' ? (t.i === cur ? damp(t.ghost, .35, 7, dt) : Math.min(damp(t.ghost, .35, 7, dt), far)) : damp(t.ghost, 0, 14, dt);
+    if (t.ghost < .004) t.ghost = 0;
+    if (t.m.loaded) t.m.ready = damp(t.m.ready, 1, 7, dt);
+  }
+  if (!CS.spring) prevA = damp(prevA, pullV < -1 ? 1 : 0, pullV < -1 ? 14 : 5, dt); // хвост прошлого кейса виден, только пока к нему тянутся
+  if (mode === 'case') nextA = damp(nextA, 1, CS.p > CS.max - H ? 5 : 30, dt);
+
+  paint(L, now); dom(L);
+}
+const onScreen = p => p.y + p.h > -80 && p.y - p.h < H + 80;
+function paint(L) {
+  if (!GL) return;
+  for (const t of tiles) if (t.vid) {
+    const vis = t.pose.w > 90 && onScreen(t.pose) && !calm.matches;
+    if (vis && t.vid.paused) t.vid.play().catch(() => {}); else if (!vis && !t.vid.paused) t.vid.pause();
+    if (vis && t.vid.readyState > 2 && t.vid.currentTime !== t.vt) { t.vt = t.vid.currentTime; GL.upload(t.m.tex, t.vid); t.m.ar = t.vid.videoWidth / t.vid.videoHeight; }
+  }
+  GL.begin(W, H, L);
+  const put = t => {
+    const p = t.pose, l = p.l;
+    if (l < .5 && !onScreen(p)) return;
+    const cap = .3 * Math.min(p.w, p.h), b = .028 * P.bend * (calm.matches ? 0 : 1);
+    const bx = clamp(t.vel.x * b, -cap, cap), by = clamp(t.vel.y * b, -cap, cap), s = 1 + .015 * t.hov;
+    GL.draw({ ...p, w: p.w * s, h: p.h * s }, t.m, t.a, 1 + .05 * t.hov, t.foc && (mode === 'home' || t.i !== cur) ? 1 : 0, bx, by);
+  };
+  const ghosts = () => { for (const t of tiles) if (t.ghost) GL.draw(slot(t.i), t.m, t.ghost); };
+  const rest = tiles.filter(t => (mode === 'case' ? t.i !== cur : t.i !== last)).sort((a, b) => b.pose.w - a.pose.w);
+  const top = tiles[mode === 'case' ? cur : last];
+  if (mode === 'case' && nextA > .01) { const p = nextPose(); if (onScreen(p)) GL.draw(p, tiles[wrap(cur + 1)].m, nextA); }
+  if (mobile && mode === 'case') {
+    put(top); rest.filter(t => t.pose.w > dock.size * 3).forEach(put);
+    const bh = dock.size + 26; GL.draw({ x: W / 2, y: H - bh / 2, w: W + 4, h: bh + 4, l: 0, r: 0 }, BAR, 1 - homeAmt);
+    ghosts(); rest.filter(t => t.pose.w <= dock.size * 3).forEach(put);
+  } else { ghosts(); rest.forEach(put); if (top) put(top); }
+}
+function dom(L) {
+  /* главная */
+  home.style.visibility = homeAmt < .01 ? 'hidden' : '';
+  if (homeAmt >= .01) {
+    home.style.opacity = homeAmt; home.style.transform = `translate3d(0,${-HS.p}px,0)`;
+    const k = clamp(HS.p / (H * .6)); $('.intro').style.opacity = 1 - k; $('.intro').style.scale = 1 - .12 * k;
+  }
+  /* подписи и зоны клика проходят через ту же линзу */
+  for (const t of tiles) {
+    const p = t.pose, x0 = p.x - p.w / 2, x1 = p.x + p.w / 2, y0 = p.y - p.h / 2, y1 = p.y + p.h / 2;
+    const a = bendPt(x0, y1 + 10, p.l, L), b = bendPt(x1, y1 + 10, p.l, L);
+    const g = G.intro[t.i] ? Math.max(smooth(clamp(HS.p / (H * .85) * 1.4 - .4)), t.hov) : 1, o = homeAmt * homeAmt * g;
+    const vis = o > .01 && a[1] < H + 40 && a[1] > -80;
+    t.cap.style.visibility = vis ? '' : 'hidden';
+    if (vis) {
+      t.cap.style.opacity = o;
+      t.cap.style.transform = `translate(${a[0]}px,${a[1]}px) rotate(${Math.atan2(b[1] - a[1], b[0] - a[0])}rad) scale(${Math.hypot(b[0] - a[0], b[1] - a[1]) / p.w})`;
+    }
+    const q = [bendPt(x0, y0, p.l, L), bendPt(x1, y0, p.l, L), a, b, bendPt(p.x, y0, p.l, L), bendPt(p.x, y1, p.l, L)];
+    const X = q.map(v => v[0]), Y = q.map(v => v[1]), l = Math.min(...X), tp = Math.min(...Y);
+    t.hit.style.transform = `matrix(${(Math.max(...X) - l) / 100},0,0,${(Math.max(...Y) - tp) / 100},${l},${tp})`;
+    t.hit.style.pointerEvents = mode === 'case' ? 'none' : '';
+  }
+  /* кейс */
+  if (mode === 'case') {
+    const y = caseY(), [a, b, c] = mounted;
+    const set = (d, v, o) => { d.el.style.transform = `translate3d(0,${v}px,0)`; d.el.style.opacity = o; d.el.style.visibility = v > H || v + d.h < 0 ? 'hidden' : ''; };
+    set(a, y - a.h, prevA); set(b, y, 1); set(c, y + b.h, nextA);
+    b.el.style.setProperty('--pull', clamp(pullV / P.resist).toFixed(3));
+    const p = nextPose(); nextHit.hidden = p.y - p.h / 2 > H;
+    nextHit.style.transform = `matrix(${p.w / 100},0,0,${p.h / 100},${p.x - p.w / 2},${p.y - p.h / 2})`;
+  } else nextHit.hidden = true;
+  /* название у столбика */
+  const on = mode === 'case' && dock.amt > .35;
+  if (on) {
+    const i = dock.idx, s = slot(i);
+    if (tip.dataset.i !== String(i)) { tip.dataset.i = i; $('b', tip).textContent = DATA[i].title; $('span', tip).textContent = i === cur ? 'open now' : DATA[i].role; tip.w = tip.offsetWidth; tip.h = tip.offsetHeight; }
+    const q = mobile ? clamp(s.x - tip.w / 2, 10, W - tip.w - 10) : s.y - tip.h / 2;
+    dock.tipQ = tip.classList.contains('on') ? mix(dock.tipQ, q, .35) : q;
+    const e = mobile ? dock.edge - dock.size * (1 + P.dock * 1.5) - tip.h - 12 : dock.edge + s.w + 12;
+    tip.style.transform = mobile ? `translate(${dock.tipQ}px,${e}px)` : `translate(${e}px,${dock.tipQ}px)`;
+  }
+  tip.classList.toggle('on', on);
+}
+
+/* ───────── Панель настроек ───────── */
+const FIELDS = [
+  ['Линза', [['lens', 'Изгиб', 0, 1.6, .05], ['zoom', 'Увеличение в центре', 0, .5, .01], ['boost', 'Добавка от скорости скролла', 0, 1, .05]]],
+  ['Переходы', [['resp', 'Длительность, с', .25, 1.6, .01], ['bounce', 'Упругость', 0, .6, .01], ['stagger', 'Задержка между превью, мс', 0, 60, 1], ['bend', 'Изгиб в полёте', 0, 3, .1]]],
+  ['Скролл', [['smooth', 'Отзывчивость', 3, 24, .5], ['resist', 'Сопротивление перед следующим', 120, 1200, 20]]],
+  ['Превью', [['dock', 'Увеличение в столбике', 0, 2, .05], ['radius', 'Скругление углов, px', 0, 40, 1]]],
+];
+const form = $('#tune'), tuneBtn = $('#tuneBtn');
+form.innerHTML = `<div class="row">${Object.keys(PRESETS).map(k => `<button type="button" data-preset="${k}">${k}</button>`).join('')}</div>`
+  + FIELDS.map(([t, f]) => `<fieldset><legend>${t}</legend>${f.map(([k, l, a, b, s]) => `<label for="p-${k}">${l}<output for="p-${k}"></output><input id="p-${k}" type="range" min="${a}" max="${b}" step="${s}"></label>`).join('')}</fieldset>`).join('')
+  + '<div class="row"><button type="button" id="slowBtn" aria-pressed="false">Замедлить ×5</button><button type="button" id="copyBtn">Скопировать значения</button></div>';
+const show = () => {
+  for (const k in DEF) { const i = $('#p-' + k); i.value = P[k]; i.parentNode.querySelector('output').textContent = P[k]; }
+  form.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', Object.keys(DEF).every(k => PRESETS[b.dataset.preset][k] === P[k])));
+  document.documentElement.style.setProperty('--rad', P.radius + 'px');
+  try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {}
+};
+form.addEventListener('submit', e => e.preventDefault());
+form.addEventListener('input', e => { P[e.target.id.slice(2)] = +e.target.value; show(); });
+form.addEventListener('click', e => { const p = e.target.dataset.preset; if (p) { Object.assign(P, PRESETS[p]); show(); } });
+tuneBtn.addEventListener('click', () => { form.hidden = !form.hidden; tuneBtn.setAttribute('aria-expanded', !form.hidden); $('span', tuneBtn).textContent = form.hidden ? 'Настройки' : 'Свернуть'; });
+$('#slowBtn').addEventListener('click', e => { slow = !slow; e.target.setAttribute('aria-pressed', slow); });
+$('#copyBtn').addEventListener('click', async e => {
+  let ok = true; try { await navigator.clipboard.writeText(JSON.stringify(P)); } catch { ok = false; }
+  e.target.textContent = ok ? 'Скопировано' : 'Не удалось скопировать'; setTimeout(() => { e.target.textContent = 'Скопировать значения'; }, 1500);
+});
+
+/* ───────── Загрузка и старт ───────── */
+// fetch → blob: картинка остаётся «своей» для WebGL даже внутри изолированного фрейма
+const blob = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.blob(); };
+async function load(t) {
+  const b = await createImageBitmap(await blob(t.d.cover));
+  t.m.ar = t.m.ar0 = b.width / b.height; GL.upload(t.m.tex, b); t.m.loaded = true; b.close();
+  if (docCache.has(t.i)) sizeDoc(docCache.get(t.i));
+  if (!t.d.video || calm.matches) return;
+  const v = document.createElement('video'); v.muted = v.loop = v.playsInline = true;
+  v.src = URL.createObjectURL(await blob(t.d.video)); t.vid = v;
+}
+show(); layout(); solveDock();
+{
+  const i = DATA.findIndex(d => d.slug === location.hash.slice(1));
+  if (i >= 0) { mode = 'case'; cur = i; homeAmt = 0; mount(true); sync(true); }
+  tiles.forEach((t, k) => { // первое появление: превью разлетаются из центра
+    const g = target(k); t.pose = { ...g };
+    if (mode === 'home' && k < G.intro.length && !calm.matches) {
+      Object.assign(t.off, { x: W / 2 - g.x, y: H / 2 - g.y, w: 1 - g.w, h: 1 - g.h }); t.delay = .15 + k * .06;
+      for (const q of KEYS) t.pose[q] += t.off[q];
+    }
+  });
+}
+if (GL) tiles.forEach(t => load(t).catch(e => console.warn('cover', e)));
+document.fonts?.ready.then(() => layout());
+requestAnimationFrame(frame);
+window.proto = { P, tiles, CS, HS, dock, step, get state() { return { mode, cur, pull, nextA }; } }; // для проверки из консоли
+}
