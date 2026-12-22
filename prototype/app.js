@@ -81,6 +81,13 @@ function layout() {
     : [[.17, .27, .19], [.81, .24, .2], [.14, .76, .14], [.87, .77, .17], [.47, .97, .15]];
   const intro = F.map(([x, yy, w], i) => ({ x: x * W, y: yy * H, w: w * W, h: Math.min(w * W / DATA[i].ar, H * (mobile ? .2 : .36)) }))
     .map((p, i) => ({ ...p, w: Math.min(p.w, p.h * DATA[i].ar) }));
+  if (mobile) { // на телефоне превью держатся выше и ниже текста, какой бы длины он ни был
+    const half = $('.intro').offsetHeight / 2, up = H * .5 - half - 18, low = H * .5 + half + 18;
+    intro.forEach((p, i) => {
+      if (i < 2) { const h = Math.min(p.h, up - 66); p.w *= h / p.h; p.h = h; p.y = Math.min(p.y, up - h / 2); }
+      else p.y = Math.max(p.y, low + p.h / 2);
+    });
+  }
   const caseW = mobile ? W - 32 : Math.min(1040, W - 260);
   const foot = Math.max(...y) + 140;
   G = { grid, intro, caseW, foot, top: mobile ? 72 : 92 };
