@@ -34,6 +34,7 @@ if (!GL) $('#nogl').hidden = false;
 let W = innerWidth, H = innerHeight, mobile = false, G = {};
 let mode = 'home', cur = 0, last = -1, openedFrom = -1, homeAmt = 1;
 const HS = { p: 0, t: 0, v: 0, max: 0 };                   // скролл главной
+const PS = { p: 0, t: 0, max: 0, el: null };              // скролл страниц Experience и Contact
 const CS = { p: 0, t: 0, v: 0, max: 0, spring: false };    // скролл кейса
 let pull = 0, pullV = 0, armed = false, lastInput = 0, lastWheel = -1e4, lastAbs = 0, touching = false, flick = 0;
 let nextA = 0, nextG = 0, prevA = 0, lensV = 0;
@@ -91,6 +92,7 @@ function layout() {
   document.documentElement.style.setProperty('--cw', caseW + 'px');
   for (const d of docCache.values()) sizeDoc(d);
   if (mode === 'case') measure();
+  if (PS.el) PS.max = Math.max(0, PS.el.offsetHeight - H);
 }
 const heroH = i => Math.min(G.caseW / clamp(tiles[i].m.ar0 || 1.4, 1.3, 1.78), H * (mobile ? .6 : .7));
 
@@ -123,7 +125,9 @@ function homePose(i) {
 const pullShift = () => Math.sign(pullV) * H * .2 * (1 - Math.exp(-1.6 * Math.abs(pullV) / P.resist)) / .8; // чем дальше, тем туже
 const caseY = () => G.top - CS.p - pullShift();
 const heroPose = (i, top, g = 1) => ({ x: W / 2, y: top + heroH(i) * g / 2, w: G.caseW * g, h: heroH(i) * g, l: 0, r: P.radius });
-const target = i => mode === 'home' ? homePose(i) : i === cur ? heroPose(i, caseY()) : slot(i);
+/* На текстовых страницах превью разлетаются за края экрана */
+const outPose = i => { const a = i * 2.4, r = Math.hypot(W, H) / 2 + 220, s = mobile ? 110 : 190; return { x: W / 2 + Math.cos(a) * r, y: H / 2 + Math.sin(a) * r, w: s, h: s / DATA[i].ar, l: 0, r: P.radius }; };
+const target = i => mode === 'home' ? homePose(i) : mode === 'page' ? outPose(i) : i === cur ? heroPose(i, caseY()) : slot(i);
 const nextPose = () => heroPose(wrap(cur + 1), caseY() + docH(cur), .84 + .16 * nextG);
 
 /* Та же линза, что в шейдере, — для подписей и зон клика */
@@ -207,28 +211,40 @@ function retarget(change, delay = () => 0) {
     t.delay = calm.matches || Math.hypot(t.vel.x, t.vel.y) > 60 ? 0 : delay(i);
   });
 }
-const rank = (c) => { // очередь вылета: ближние к выбранному раньше
-  const d = tiles.map((t, i) => [Math.hypot(t.pose.x - tiles[c].pose.x, t.pose.y - tiles[c].pose.y), i]).sort((a, b) => a[0] - b[0]);
+const rank = (c, o = c < 0 ? { x: W / 2, y: H / 2 } : { ...tiles[c].pose }) => { // очередь вылета: ближние к выбранному раньше
+  const d = tiles.map((t, i) => [Math.hypot(t.pose.x - o.x, t.pose.y - o.y), i]).sort((a, b) => a[0] - b[0]);
   const r = []; d.forEach(([, i], k) => r[i] = k); return i => r[i] * P.stagger / 1000;
 };
 function stopScroll() { pull = pullV = flick = 0; armed = false; CS.v = 0; CS.spring = false; }
 function open(i, quiet) {
   if (mode === 'case' && i === cur) { CS.t = 0; pull = 0; return; }
   const fromHome = mode === 'home';
-  if (fromHome) openedFrom = i;
-  retarget(() => { last = fromHome ? -1 : cur; mode = 'case'; cur = i; stopScroll(); CS.p = CS.t = 0; mount(true); nextA = nextG = prevA = 0; }, fromHome ? rank(i) : undefined);
+  openedFrom = fromHome ? i : mode === 'page' ? -1 : openedFrom;
+  retarget(() => { closePage(); last = fromHome ? -1 : cur; mode = 'case'; cur = i; stopScroll(); CS.p = CS.t = 0; mount(true); nextA = nextG = prevA = 0; }, fromHome ? rank(i) : undefined);
   sync(quiet);
   if (!quiet) docCache.get(i).el.focus({ preventScroll: true });
 }
 function goHome(quiet) {
   if (mode === 'home') { HS.t = 0; return; }
+  const page = mode === 'page', c = page ? -1 : cur;
   retarget(() => {
-    if (cur !== openedFrom) HS.p = HS.t = clamp(G.grid[cur].y - H / 2, 0, HS.max);
-    last = cur; mode = 'home'; stopScroll(); mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false;
-  }, rank(cur));
+    closePage();
+    if (!page && cur !== openedFrom) HS.p = HS.t = clamp(G.grid[cur].y - H / 2, 0, HS.max);
+    last = c; mode = 'home'; stopScroll(); mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false;
+  }, rank(c));
   sync(quiet);
-  tiles[last].hit.focus({ preventScroll: true });
+  if (!page) tiles[last].hit.focus({ preventScroll: true });
 }
+function openPage(name, quiet) {
+  const el = $('#page-' + name);
+  if (PS.el === el) { PS.t = 0; return; }
+  if (mode === 'page') closePage();
+  else retarget(() => { last = mode === 'case' ? cur : -1; mode = 'page'; stopScroll(); mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false; }, rank(mode === 'case' ? cur : -1));
+  PS.el = el; PS.p = PS.t = 0; PS.max = Math.max(0, el.offsetHeight - H);
+  el.style.transform = ''; el.inert = false; el.offsetWidth; el.classList.add('on'); clock.in = 0;
+  sync(quiet); if (!quiet) el.focus({ preventScroll: true });
+}
+function closePage() { if (PS.el) { PS.el.classList.remove('on'); PS.el.inert = true; PS.el = null; } }
 /* Дотянули конец кейса: следующая обложка уже на экране, просто становится текущей */
 function commit(dir) {
   const old = cur, to = wrap(cur + dir), s = CS.p + pullShift(), np = nextPose(), op = heroPose(cur, caseY());
@@ -247,22 +263,25 @@ function commit(dir) {
   sync(true);
 }
 function sync(quiet) {
-  const c = mode === 'case', slug = c ? DATA[cur].slug : '';
-  document.body.classList.toggle('case', c); home.inert = c;
-  document.title = c ? `${DATA[cur].title} — portfolio motion prototype` : 'Portfolio motion prototype';
+  const c = mode === 'case', page = PS.el ? PS.el.id.slice(5) : '', slug = c ? DATA[cur].slug : page;
+  document.body.classList.toggle('case', c); home.inert = mode !== 'home'; $('#hits').inert = !!page;
+  for (const a of menu.links) a.dataset.go === (page || 'work') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  document.title = slug ? `${c ? DATA[cur].title : page[0].toUpperCase() + page.slice(1)} — portfolio motion prototype` : 'Portfolio motion prototype';
   if (location.hash.slice(1) === slug) return;
   try { if (quiet) location.replace('#' + slug); else location.hash = slug; } catch {}
 }
 addEventListener('hashchange', () => {
-  const i = DATA.findIndex(d => d.slug === location.hash.slice(1));
-  if (i >= 0) { if (mode === 'home' || i !== cur) open(i, true); } else if (mode === 'case') goHome(true);
+  const h = location.hash.slice(1), i = DATA.findIndex(d => d.slug === h);
+  if (i >= 0) { if (mode !== 'case' || i !== cur) open(i, true); }
+  else if (PAGES.includes(h)) { if (PS.el?.id !== 'page-' + h) openPage(h, true); }
+  else if (mode !== 'home') goHome(true);
 });
 
 /* ───────── Ввод ───────── */
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
 function scrollBy(dy, fresh) {
   const now = performance.now(); lastInput = now;
-  if (mode === 'home') { HS.t = clamp(HS.t + dy, 0, HS.max); return; }
+  if (mode !== 'case') { const S = mode === 'home' ? HS : PS; S.t = clamp(S.t + dy, 0, S.max); return; }
   if (fresh) {
     if (CS.spring) { CS.spring = false; CS.v = 0; CS.t = clamp(CS.p, 0, CS.max); }
     // тянуть край можно только новым жестом: инерция прошлого сюда не проходит
@@ -287,17 +306,18 @@ const inDock = (x, y) => mode === 'case' && (mobile
   ? y > dock.edge - dock.size - 14
   : x < dock.edge + dock.size * (dock.amt > .3 ? 1 + P.dock : 1) + 14 && y > dock.start - 12 && y < dock.start + dock.pitch * n + 12);
 let moved = false, down = null, scrub = false;
-stage.addEventListener('pointerdown', e => {
+const onDown = e => {
   moved = false;
   if (e.pointerType === 'mouse') return;
   down = { id: e.pointerId, y: e.clientY, x: e.clientX, y0: e.clientY, x0: e.clientX, t: e.timeStamp, v: 0 }; flick = 0;
   if (inDock(e.clientX, e.clientY)) { scrub = true; dock.on = true; dock.c = mobile ? e.clientX : e.clientY; }
   else { touching = true; armed = false; }
-});
+};
+stage.addEventListener('pointerdown', onDown); $('#pages').addEventListener('pointerdown', onDown);
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
     mouse.tx = e.clientX / W - .5; mouse.ty = e.clientY / H - .5;
-    const on = inDock(e.clientX, e.clientY) && !e.target.closest?.('aside,header');
+    const on = inDock(e.clientX, e.clientY) && !e.target.closest?.('aside,#menu,#logo');
     dock.on = on; if (on) dock.c = mobile ? e.clientX : e.clientY;
     stage.style.cursor = on ? 'pointer' : '';
     return;
@@ -325,19 +345,19 @@ stage.addEventListener('click', e => { // в столбике выбирает �
 }, true);
 nextHit.addEventListener('click', e => { e.preventDefault(); if (mode === 'case') commit(1); });
 $('#logo').addEventListener('click', e => { e.preventDefault(); goHome(); });
-$('#close').addEventListener('click', () => goHome());
+
 docs.addEventListener('focusin', e => {
   if (e.target.matches('.doc') || !e.target.matches(':focus-visible')) return;
   const r = e.target.getBoundingClientRect(); if (r.top < 80 || r.bottom > H - 80) CS.t = clamp(CS.p + r.top - H / 2, 0, CS.max);
 });
 addEventListener('keydown', e => {
   if (e.target.closest?.('#tune') || e.metaKey || e.ctrlKey || e.altKey) return;
-  const go = { ArrowDown: 110, ArrowUp: -110, PageDown: H * .85, PageUp: -H * .85, Home: -1e6, End: 1e6 }[e.key]
+  const S = mode === 'home' ? HS : PS, go = { ArrowDown: 110, ArrowUp: -110, PageDown: H * .85, PageUp: -H * .85, Home: -1e6, End: 1e6 }[e.key]
     ?? (e.key === ' ' && !e.target.closest?.('a,button') ? H * (e.shiftKey ? -.85 : .85) : 0);
-  if (Math.abs(go) === 1e6) { if (mode === 'home') HS.t = go > 0 ? HS.max : 0; else { stopScroll(); CS.t = go > 0 ? CS.max : 0; } e.preventDefault(); }
+  if (Math.abs(go) === 1e6) { if (mode !== 'case') S.t = go > 0 ? S.max : 0; else { stopScroll(); CS.t = go > 0 ? CS.max : 0; } e.preventDefault(); }
   else if (go) { e.preventDefault(); scrollBy(go, !e.repeat); }
+  else if (e.key === 'Escape' && mode !== 'home') goHome();
   else if (mode === 'case') {
-    if (e.key === 'Escape') goHome();
     if (e.key === 'ArrowRight') open(wrap(cur + 1));
     if (e.key === 'ArrowLeft') open(wrap(cur - 1));
   }
@@ -365,9 +385,11 @@ function frame(now) {
 }
 function step(dt, now) {
   /* скролл */
-  if (flick) { const d = flick * dt; flick = Math.abs(flick) < 20 ? 0 : flick * Math.exp(-2.6 * dt); if (mode === 'home') HS.t = clamp(HS.t + d, 0, HS.max); else if (!CS.spring) CS.t = clamp(CS.t + d, 0, CS.max); }
+  if (flick) { const d = flick * dt; flick = Math.abs(flick) < 20 ? 0 : flick * Math.exp(-2.6 * dt); if (mode !== 'case') { const S = mode === 'home' ? HS : PS; S.t = clamp(S.t + d, 0, S.max); } else if (!CS.spring) CS.t = clamp(CS.t + d, 0, CS.max); }
   const lam = touching || flick ? 40 : P.smooth, was = HS.p;
   if (mode === 'home') HS.p = damp(HS.p, HS.t, lam, dt);
+  if (PS.el) { PS.p = damp(PS.p, PS.t, lam, dt); PS.el.style.transform = `translate3d(0,${-PS.p}px,0)`; if (PS.el.id === 'page-contact') clock.draw(dt); }
+  menu.step(dt);
   const speed = 1 - Math.exp(-Math.abs(HS.p - was) / dt / 1500);
   lensV = damp(lensV, speed, speed > lensV ? 12 : 4.5, dt); // прогибается быстро, расправляется медленнее
   if (calm.matches) lensV = 0;
@@ -478,6 +500,53 @@ function dom(L) {
   tip.classList.toggle('on', on);
 }
 
+/* ───────── Меню ───────── */
+/* У баббла пружинят два края. Передний быстрее заднего, поэтому на лету он вытягивается, как капля */
+const PAGES = ['experience', 'contact'];
+const menu = { links: [...document.querySelectorAll('#menu a')], el: $('#bubble'), on: false, a: 0, b: 0, va: 0, vb: 0, ta: 0, tb: 0,
+  to(link) {
+    if (!link) { this.on = false; this.el.classList.remove('on'); return; }
+    const a = link.offsetLeft, b = a + link.offsetWidth;
+    this.dir = a >= this.ta ? 1 : -1; this.ta = a; this.tb = b;
+    if (!this.on || calm.matches) { this.a = a; this.b = b; this.va = this.vb = 0; } // первый ховер: появляется на месте
+    this.on = true; this.el.classList.add('on');
+  },
+  step(dt) {
+    for (let left = Math.min(dt, .05); left > 1e-6; left -= 1 / 240) {
+      const s = Math.min(left, 1 / 240), f = 2 * Math.PI / .3, q = 2 * Math.PI / .42, wa = this.dir > 0 ? q : f, wb = this.dir > 0 ? f : q;
+      this.va += (wa * wa * (this.ta - this.a) - 1.44 * wa * this.va) * s; this.a += this.va * s;
+      this.vb += (wb * wb * (this.tb - this.b) - 1.44 * wb * this.vb) * s; this.b += this.vb * s;
+    }
+    const w = Math.max(44, this.b - this.a), key = this.a.toFixed(1) + w.toFixed(1);
+    if (key !== this.key) { this.key = key; this.el.style.transform = `translateX(${this.a}px)`; this.el.style.width = w + 'px'; }
+  } };
+for (const a of menu.links) {
+  a.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') menu.to(a); });
+  a.addEventListener('click', e => {
+    e.preventDefault(); const go = a.dataset.go;
+    if (go !== 'work') openPage(go); else if (mode === 'home') HS.t = H * .96; else goHome();
+  });
+}
+$('#menu').addEventListener('pointerleave', () => menu.to(null));
+
+/* ───────── Experience и Contact ───────── */
+$('#jobs').innerHTML = window.JOBS.map((j, k) => `<li style="--d:${.28 + Math.min(k, 6) * .05}s"><time>${esc(j.dates)}</time><div><h2>${esc(j.company)}</h2><span>${esc(j.role)}</span></div><p>${esc(j.text)}</p></li>`).join('');
+$('#ticks').innerHTML = Array.from({ length: 12 }, (_, k) => `<line x1="100" y1="10" x2="100" y2="${k % 3 ? 13 : 18}" transform="rotate(${k * 30} 100 100)"/>`).join('');
+const clock = { in: 0, zone: new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }),
+  draw(dt) {
+    this.in = calm.matches ? 1 : damp(this.in, 1, 3.4, dt); // при открытии стрелки доезжают от 12 до текущего времени
+    const now = new Date(), v = Object.fromEntries(this.zone.formatToParts(now).map(p => [p.type, +p.value]));
+    const s = v.second + (calm.matches ? 0 : now.getMilliseconds() / 1000), m = v.minute + s / 60, h = v.hour % 12 + m / 60;
+    for (const [id, a] of [['hh', h * 30], ['mm', m * 6], ['ss', s * 6]]) $('#' + id).setAttribute('transform', `rotate(${a * this.in} 100 100)`);
+    const text = `${String(v.hour).padStart(2, '0')}:${String(v.minute).padStart(2, '0')}`;
+    if (this.text !== text) $('#clockText').textContent = this.text = text;
+  } };
+$('#copyMail').addEventListener('click', async e => {
+  const b = e.currentTarget; let ok = true;
+  try { await navigator.clipboard.writeText('serezhaok@gmail.com'); } catch { ok = false; }
+  b.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+});
+
 /* ───────── Панель настроек ───────── */
 const FIELDS = [
   ['Линза', [['lens', 'Впуклость в покое', 0, 1, .02], ['boost', 'Впуклость от скорости скролла', 0, 2.5, .05], ['zoom', 'Отдаление центра от скорости', 0, .4, .01]]],
@@ -519,7 +588,9 @@ async function load(t) {
 show(); layout(); solveDock();
 {
   const i = DATA.findIndex(d => d.slug === location.hash.slice(1));
-  if (i >= 0) { mode = 'case'; cur = i; homeAmt = 0; mount(true); sync(true); }
+  if (i >= 0) { mode = 'case'; cur = i; homeAmt = 0; mount(true); }
+  else if (PAGES.includes(location.hash.slice(1))) { homeAmt = 0; openPage(location.hash.slice(1), true); }
+  sync(true);
   tiles.forEach((t, k) => { // первое появление: превью разлетаются из центра
     const g = target(k); t.pose = { ...g };
     if (mode === 'home' && k < G.intro.length && !calm.matches) {
@@ -531,5 +602,5 @@ show(); layout(); solveDock();
 if (GL) tiles.forEach(t => load(t).catch(e => console.warn('cover', e)));
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(frame);
-window.proto = { P, tiles, CS, HS, dock, step, get state() { return { mode, cur, pull, nextA }; } }; // для проверки из консоли
+window.proto = { P, tiles, CS, HS, PS, menu, dock, step, get state() { return { mode, cur, pull, nextA }; } }; // для проверки из консоли
 }

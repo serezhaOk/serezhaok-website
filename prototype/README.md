@@ -7,6 +7,7 @@ python3 -m http.server 8123 --directory prototype   # http://localhost:8123
 ```
 
 - `app.js` — раскладка, переходы, ввод, панель настроек. `gl.js` — шейдер (WebGL2). Зависимостей и сборки нет.
+- `jobs.js` — места работы для страницы Experience.
 - `data.js` и `media/` собирает `scripts/build-data.py` из `content/projects` и `public/media`. Там же порядок проектов, пропорции и ширина карточек.
 
 ## Как устроено движение

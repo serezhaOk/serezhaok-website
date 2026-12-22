@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Portfolio motion prototype</title>
-<meta name="claude:search" content="Interactive motion prototype of a designer portfolio. Project previews scroll in a staggered two-column grid under a concave lens that deepens with scroll speed; clicking one grows it into a case study while the rest fly into a thumbnail dock on the left. Pulling past the end of a case opens the next one. A settings panel in Russian tunes lens, springs and scroll resistance. White page, large grotesque type.">
+<meta name="claude:search" content="Interactive motion prototype of a designer portfolio. Project previews scroll in a staggered two-column grid under a concave lens that deepens with scroll speed; clicking one grows it into a case study while the rest fly into a thumbnail dock on the left. Pulling past the end of a case opens the next one. A settings panel in Russian tunes lens, springs and scroll resistance. A blurred pill menu leads to Experience and Contact pages, the latter with an analog clock. White page, large grotesque type.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500&family=Inter:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -32,16 +32,56 @@
   <a id="nextHit" href="#" tabindex="-1" aria-hidden="true"></a>
   <div id="tip" aria-hidden="true"><b></b><span></span></div>
 </div>
-<header>
-  <a id="logo" href="#">Sergey Diuzhev</a>
-  <button id="close" type="button">All projects</button>
-</header>
+<main id="pages">
+  <section class="page" id="page-experience" tabindex="-1" inert>
+    <h1>Experience</h1>
+    <div class="lead">
+      <p>Lead Product Designer with 12 years of experience designing and scaling customer-facing digital products across mobile and web.</p>
+      <p class="acts"><a class="btn dark" href="https://docs.google.com/document/d/1BZIcW0FjKQO50sVNYdcPDYwNKMpxmCQ5XBszdDlX1ZY/export?format=pdf">Download CV</a></p>
+    </div>
+    <ol id="jobs"></ol>
+  </section>
+  <section class="page" id="page-contact" tabindex="-1" inert>
+    <h1>Let’s talk</h1>
+    <div class="cols">
+      <div>
+        <p class="big">I’m a product designer with a background in branding and motion. I’m based in Portugal now and open to new, interesting projects.</p>
+        <p class="acts mail"><a class="btn dark" href="mailto:serezhaok@gmail.com">serezhaok@gmail.com</a><button class="btn" type="button" id="copyMail">Copy</button></p>
+        <p class="acts">
+          <a class="btn" href="https://www.linkedin.com/in/sergey-diuzhev-988b3aa7/">LinkedIn</a>
+          <a class="btn" href="https://t.me/serezhaok">Telegram</a>
+          <a class="btn" href="https://www.instagram.com/srzh_dzhv/">Instagram</a>
+          <a class="btn" href="https://www.are.na/sergei-d/channels">Are.na</a>
+        </p>
+      </div>
+      <figure id="clock">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="100" fill="#f3f2f4"/>
+          <g id="ticks" stroke="#000" stroke-width="2" stroke-linecap="round"></g>
+          <line id="hh" x1="100" y1="100" x2="100" y2="56" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+          <line id="mm" x1="100" y1="100" x2="100" y2="28" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+          <line id="ss" x1="100" y1="118" x2="100" y2="22" stroke="#ff3b1f" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="4.5" fill="#ff3b1f"/>
+        </svg>
+        <figcaption><b id="clockText"></b> in Portugal</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+<a id="logo" href="#">Sergey Diuzhev</a>
+<nav id="menu" aria-label="Main">
+  <i id="bubble" aria-hidden="true"></i>
+  <a href="#" data-go="work">Selected work</a>
+  <a href="#experience" data-go="experience">Experience</a>
+  <a href="#contact" data-go="contact">Contact</a>
+</nav>
 <aside lang="ru">
   <button id="tuneBtn" type="button" aria-expanded="false" aria-controls="tune"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 6h8m5 0h3M2 14h3m5 0h8"/><circle cx="12.5" cy="6" r="2.3"/><circle cx="7.5" cy="14" r="2.3"/></svg><span>Настройки</span></button>
   <form id="tune" hidden></form>
 </aside>
 <p id="nogl" lang="ru" hidden>Прототипу нужен WebGL 2. Откройте его в свежей версии Chrome, Safari или Firefox с включённым аппаратным ускорением.</p>
 <script src="data.js"></script>
+<script src="jobs.js"></script>
 <script src="gl.js"></script>
 <script src="app.js"></script>
 </body>
