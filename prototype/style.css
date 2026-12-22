@@ -70,7 +70,7 @@ a{color:inherit}
 #more p+p{margin-top:12px}
 .cols{display:flex;justify-content:space-between;align-items:center;gap:56px;margin-top:40px}
 .cols>div{flex:0 1 580px}
-.big{font-size:clamp(20px,2vw,27px);line-height:1.32}
+.big{font:400 17px/1.5 var(--ui)}
 .big+.acts{margin-top:36px}
 .acts+.acts{margin-top:8px}
 #clock{flex:0 1 270px;margin:0;text-align:center;font:400 16px/1.4 var(--ui);color:var(--dim)}
