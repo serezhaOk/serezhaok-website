@@ -26,7 +26,7 @@ const wrap = i => (i + n) % n;
 const KEYS = ['x', 'y', 'w', 'h', 'l', 'r'];
 const LAG = { x: .92, y: 1.12, w: 1, h: 1.04, l: .8, r: 1 }; // разная скорость осей даёт дугу вместо прямой
 
-const stage = $('#stage'), home = $('#home'), docs = $('#docs'), tip = $('#tip'), nextHit = $('#nextHit');
+const stage = $('#stage'), home = $('#home'), docs = $('#docs'), tip = $('#tip'), nextHit = $('#nextHit'), dot = $('#dot');
 const GL = createGL($('#gl'));
 if (!GL) $('#nogl').hidden = false;
 
@@ -40,7 +40,7 @@ const PS = { p: 0, t: 0, max: 0, el: null };              // скролл стр
 const CS = { p: 0, t: 0, v: 0, max: 0, spring: false };    // скролл кейса
 let pull = 0, pullV = 0, armed = false, lastInput = 0, lastWheel = -1e4, lastAbs = 0, touching = false, flick = 0;
 let nextA = 0, nextG = 0, prevA = 0, lensV = 0;
-const dock = { c: 0, on: false, amt: 0, idx: -1, s: [], q: [], base: 0, tipQ: 0 };
+const dock = { c: 0, on: false, amt: 0, idx: -1, s: [], q: [], base: 0, tipQ: 0, dot: 0, dotA: 0 };
 
 const tiles = DATA.map((d, i) => {
   const hit = document.createElement('a');
@@ -432,12 +432,14 @@ function step(dt, now) {
     t.pose.w = Math.max(1, t.pose.w); t.pose.h = Math.max(1, t.pose.h); t.pose.l = clamp(t.pose.l);
     t.hov = damp(t.hov, mode === 'home' && (t.over || t.foc) ? 1 : 0, 9, dt);
     t.a = damp(t.a, 1, 10, dt);
-    // след в столбике на месте открытого проекта: полупрозрачный
+    // открытый проект остаётся в столбике, его место отмечает точка
     const inCase = look() === 'case', far = inCase ? clamp(Math.hypot(t.pose.x - slot(t.i).x, t.pose.w - dock.s[t.i]) / 120) : 0;
-    t.ghost = inCase ? (t.i === cur ? damp(t.ghost, .35, 7, dt) : Math.min(damp(t.ghost, .35, 7, dt), far)) : damp(t.ghost, 0, 14, dt);
+    t.ghost = inCase ? (t.i === cur ? damp(t.ghost, 1, 7, dt) : Math.min(Math.max(t.ghost, damp(t.ghost, .35, 7, dt)), far)) : damp(t.ghost, 0, 14, dt);
     if (t.ghost < .004) t.ghost = 0;
     if (t.m.loaded) t.m.ready = damp(t.m.ready, 1, 7, dt);
   }
+  dock.dot = dock.dotA < .02 || Math.abs(cur - dock.dot) > n - 2 || calm.matches ? cur : damp(dock.dot, cur, 12, dt);
+  dock.dotA = damp(dock.dotA, mode === 'case' ? 1 : 0, mode === 'case' ? 7 : 14, dt);
   if (!CS.spring) prevA = damp(prevA, pullV < -1 ? 1 : 0, pullV < -1 ? 14 : 5, dt); // хвост прошлого кейса виден, только пока к нему тянутся
   if (mode === 'case') nextA = damp(nextA, 1, CS.p > CS.max - H ? 5 : 30, dt);
 
@@ -504,11 +506,18 @@ function dom(L) {
     const p = nextPose(); nextHit.hidden = p.y - p.h / 2 > H;
     nextHit.style.transform = `matrix(${p.w / 100},0,0,${p.h / 100},${p.x - p.w / 2},${p.y - p.h / 2})`;
   } else nextHit.hidden = true;
+  /* точка у открытого проекта: сбоку, на телефоне снизу */
+  dot.style.visibility = dock.dotA > .02 ? '' : 'hidden';
+  if (dock.dotA > .02) {
+    const j = Math.floor(dock.dot), q = mix(dock.q[j], dock.q[Math.min(j + 1, n - 1)], dock.dot - j);
+    dot.style.opacity = dock.dotA;
+    dot.style.transform = mobile ? `translate(${q}px,${dock.edge + 7}px)` : `translate(${dock.edge / 2}px,${q}px)`;
+  }
   /* название у столбика */
   const on = mode === 'case' && dock.amt > .35;
   if (on) {
     const i = dock.idx, s = slot(i);
-    if (tip.dataset.i !== String(i)) { tip.dataset.i = i; $('b', tip).textContent = DATA[i].title; $('span', tip).textContent = i === cur ? 'open now' : DATA[i].role; tip.w = tip.offsetWidth; tip.h = tip.offsetHeight; }
+    if (tip.dataset.i !== String(i)) { tip.dataset.i = i; $('b', tip).textContent = DATA[i].title; $('span', tip).textContent = DATA[i].role; tip.w = tip.offsetWidth; tip.h = tip.offsetHeight; }
     const q = mobile ? clamp(s.x - tip.w / 2, 10, W - tip.w - 10) : s.y - tip.h / 2;
     dock.tipQ = tip.classList.contains('on') ? mix(dock.tipQ, q, .35) : q;
     const e = mobile ? dock.edge - dock.size * (1 + P.dock * 1.5) - tip.h - 12 : dock.edge + s.w + 12;
