@@ -1,10 +1,10 @@
 {
 /* ───────── Настройки движения ───────── */
-const DEF = { lens: .1, zoom: .14, boost: .9, resp: .62, bounce: .16, stagger: 16, bend: 1, smooth: 9, resist: 420, dock: .8, radius: 6 };
+const DEF = { lens: .04, zoom: .08, boost: .2, resp: .54, bounce: .16, stagger: 2, bend: .4, smooth: 12, resist: 420, dock: 1, radius: 22 }; // подобраны заказчиком
 const PRESETS = {
-  'Спокойно': { ...DEF, lens: .06, zoom: .08, boost: .5, resp: .9, bounce: 0, stagger: 22, bend: .5, smooth: 6 },
+  'Спокойно': { ...DEF, lens: .02, zoom: .04, boost: .1, resp: .8, bounce: 0, stagger: 8, bend: .2, smooth: 8 },
   'По умолчанию': DEF,
-  'Резво': { ...DEF, lens: .14, zoom: .2, boost: 1.4, resp: .46, bounce: .3, stagger: 9, bend: 1.7, smooth: 13, resist: 300, dock: 1.1 },
+  'Резво': { ...DEF, lens: .08, zoom: .14, boost: .5, resp: .44, bounce: .28, stagger: 0, bend: 1, smooth: 15, resist: 300, dock: 1.3 },
 };
 const KEY = 'portfolio-motion-2';
 const P = { ...DEF };
