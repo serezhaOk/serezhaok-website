@@ -76,7 +76,7 @@ function layout() {
   const F = mobile
     ? [[.24, .17, .36], [.77, .24, .4], [.2, .8, .34], [.72, .78, .42], [.44, .97, .3]]
     : [[.17, .27, .19], [.81, .24, .2], [.14, .76, .14], [.87, .77, .17], [.47, .97, .15]];
-  const intro = F.map(([x, yy, w], i) => ({ x: x * W, y: yy * H, w: w * W, h: Math.min(w * W / DATA[i].ar, H * .36) }))
+  const intro = F.map(([x, yy, w], i) => ({ x: x * W, y: yy * H, w: w * W, h: Math.min(w * W / DATA[i].ar, H * (mobile ? .2 : .36)) }))
     .map((p, i) => ({ ...p, w: Math.min(p.w, p.h * DATA[i].ar) }));
   const caseW = mobile ? W - 32 : Math.min(1040, W - 260);
   const foot = Math.max(...y) + 140;

@@ -12,8 +12,8 @@ a{color:inherit}
 #home,.doc{position:absolute;top:0;left:0;width:100%;will-change:transform}
 
 .intro{position:absolute;left:50%;width:min(43vw,660px);transform:translate(-50%,-50%);text-align:center}
-.intro h1{font-size:clamp(26px,2.75vw,44px);line-height:1.18;letter-spacing:-.012em;text-wrap:balance}
-.intro p{margin-top:20px;color:var(--dim);font-size:16px}
+.intro h1{font-size:clamp(40px,5vw,84px);line-height:1.02;letter-spacing:-.03em;text-wrap:balance}
+.intro p{max-width:25em;margin:26px auto 0;color:var(--dim);font-size:clamp(17px,1.4vw,21px);line-height:1.35;text-wrap:balance}
 #home footer{position:absolute;left:0;width:100%;padding:0 24px 40px;text-align:center}
 #home footer h2{font-size:clamp(72px,17vw,280px);line-height:1;letter-spacing:-.045em}
 #home footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 28px;margin-top:28px;font-size:18px}
@@ -81,7 +81,8 @@ aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;backgrou
 
 @media(max-width:809px){
   .intro{width:min(84vw,460px)}
-  .intro h1{font-size:clamp(24px,6.7vw,34px)}
+  .intro h1{font-size:clamp(34px,10.4vw,60px)}
+  .intro p{margin-top:18px}
   header{padding:0 16px}
   #caps span{font-size:14px;white-space:normal;width:42vw}
   .doc dl{grid-template-columns:repeat(2,minmax(0,1fr))}
