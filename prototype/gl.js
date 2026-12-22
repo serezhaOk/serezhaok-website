@@ -5,14 +5,14 @@ window.createGL = function (canvas) {
   if (!gl) return null;
 
   const VS = `#version 300 es
-  in vec2 a; uniform vec4 rect; uniform vec2 res, bend; uniform float lens; uniform vec3 L; // L: сила, увеличение, радиус
+  in vec2 a; uniform vec4 rect; uniform vec2 res, bend; uniform float lens; uniform vec3 L; // L: сила, отдаление центра, радиус
   out vec2 uv;
   void main(){
     vec2 c = a - .5;
     vec2 p = rect.xy + c * rect.zw - res * .5;
     p -= bend * dot(c, c) * 2.;                     // углы отстают от центра
-    float t = L.x * length(p) / L.z;
-    vec2 q = p * (1. + L.y) * (t < 1e-4 ? 1. : atan(t) / t);
+    float r2 = dot(p, p) / (L.z * L.z);             // впуклая линза: чем дальше от центра, тем сильнее растягивает
+    vec2 q = p * (1. - L.y) * (1. + L.x * r2 / (1. + .25 * r2));
     p = mix(p, q, lens);
     uv = a;
     gl_Position = vec4(p.x / res.x * 2., -p.y / res.y * 2., 0., 1.);

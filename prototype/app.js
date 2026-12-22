@@ -1,12 +1,12 @@
 {
 /* ───────── Настройки движения ───────── */
-const DEF = { lens: 1, zoom: .14, boost: .35, resp: .62, bounce: .16, stagger: 16, bend: 1, smooth: 9, resist: 420, dock: .8, radius: 6 };
+const DEF = { lens: .1, zoom: .14, boost: .9, resp: .62, bounce: .16, stagger: 16, bend: 1, smooth: 9, resist: 420, dock: .8, radius: 6 };
 const PRESETS = {
-  'Спокойно': { ...DEF, lens: .7, boost: .15, resp: .9, bounce: 0, stagger: 22, bend: .5, smooth: 6 },
+  'Спокойно': { ...DEF, lens: .06, zoom: .08, boost: .5, resp: .9, bounce: 0, stagger: 22, bend: .5, smooth: 6 },
   'По умолчанию': DEF,
-  'Резво': { ...DEF, lens: 1.25, boost: .6, resp: .46, bounce: .3, stagger: 9, bend: 1.7, smooth: 13, resist: 300, dock: 1.1 },
+  'Резво': { ...DEF, lens: .14, zoom: .2, boost: 1.4, resp: .46, bounce: .3, stagger: 9, bend: 1.7, smooth: 13, resist: 300, dock: 1.1 },
 };
-const KEY = 'portfolio-motion-1';
+const KEY = 'portfolio-motion-2';
 const P = { ...DEF };
 try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in DEF) if (Number.isFinite(s[k])) P[k] = s[k]; } catch {}
 let slow = false;
@@ -127,10 +127,10 @@ const target = i => mode === 'home' ? homePose(i) : i === cur ? heroPose(i, case
 const nextPose = () => heroPose(wrap(cur + 1), caseY() + docH(cur), .84 + .16 * nextG);
 
 /* Та же линза, что в шейдере, — для подписей и зон клика */
-const lensNow = () => ({ k: Math.max(.001, P.lens + P.boost * lensV), z: P.zoom, R: Math.hypot(W, H) / 2 });
+const lensNow = () => ({ k: P.lens + P.boost * lensV, z: P.zoom * lensV, R: Math.hypot(W, H) / 2 });
 function bendPt(x, y, l, L) {
   x -= W / 2; y -= H / 2;
-  const t = L.k * Math.hypot(x, y) / L.R, f = mix(1, (1 + L.z) * (t < 1e-4 ? 1 : Math.atan(t) / t), l);
+  const r2 = (x * x + y * y) / (L.R * L.R), f = mix(1, (1 - L.z) * (1 + L.k * r2 / (1 + .25 * r2)), l);
   return [x * f + W / 2, y * f + H / 2];
 }
 
@@ -368,7 +368,8 @@ function step(dt, now) {
   if (flick) { const d = flick * dt; flick = Math.abs(flick) < 20 ? 0 : flick * Math.exp(-2.6 * dt); if (mode === 'home') HS.t = clamp(HS.t + d, 0, HS.max); else if (!CS.spring) CS.t = clamp(CS.t + d, 0, CS.max); }
   const lam = touching || flick ? 40 : P.smooth, was = HS.p;
   if (mode === 'home') HS.p = damp(HS.p, HS.t, lam, dt);
-  lensV = damp(lensV, clamp(Math.abs(HS.p - was) / dt / 3000), 8, dt);
+  const speed = 1 - Math.exp(-Math.abs(HS.p - was) / dt / 1500);
+  lensV = damp(lensV, speed, speed > lensV ? 12 : 4.5, dt); // прогибается быстро, расправляется медленнее
   if (calm.matches) lensV = 0;
   if (CS.spring) {
     const w = 2 * Math.PI / (calm.matches ? .05 : P.resp * 1.25);
@@ -479,7 +480,7 @@ function dom(L) {
 
 /* ───────── Панель настроек ───────── */
 const FIELDS = [
-  ['Линза', [['lens', 'Изгиб', 0, 1.6, .05], ['zoom', 'Увеличение в центре', 0, .5, .01], ['boost', 'Добавка от скорости скролла', 0, 1, .05]]],
+  ['Линза', [['lens', 'Впуклость в покое', 0, 1, .02], ['boost', 'Впуклость от скорости скролла', 0, 2.5, .05], ['zoom', 'Отдаление центра от скорости', 0, .4, .01]]],
   ['Переходы', [['resp', 'Длительность, с', .25, 1.6, .01], ['bounce', 'Упругость', 0, .6, .01], ['stagger', 'Задержка между превью, мс', 0, 60, 1], ['bend', 'Изгиб в полёте', 0, 3, .1]]],
   ['Скролл', [['smooth', 'Отзывчивость', 3, 24, .5], ['resist', 'Сопротивление перед следующим', 120, 1200, 20]]],
   ['Превью', [['dock', 'Увеличение в столбике', 0, 2, .05], ['radius', 'Скругление углов, px', 0, 40, 1]]],

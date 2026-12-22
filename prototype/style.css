@@ -83,7 +83,7 @@ aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;backgrou
   .intro{width:min(84vw,460px)}
   .intro h1{font-size:clamp(24px,6.7vw,34px)}
   header{padding:0 16px}
-  #caps span{font-size:14px}
+  #caps span{font-size:14px;white-space:normal;width:42vw}
   .doc dl{grid-template-columns:repeat(2,minmax(0,1fr))}
   .doc h2{margin-top:64px}
   .doc p.t,.doc li{font-size:17px}
