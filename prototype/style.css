@@ -110,9 +110,10 @@ a{color:inherit}
 /* Панель настроек */
 #likeBtn{position:fixed;right:32px;top:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:68px;height:68px;margin-top:-34px;padding:3px 0 0;border:0;border-radius:50%;color:#000;font:500 13px/1 var(--ui);font-variant-numeric:tabular-nums;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
 #likeBtn.on{opacity:1;visibility:visible;transition:opacity .4s .25s}
-#likeBtn svg{width:26px;height:26px;fill:transparent;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;transition:fill .2s,stroke .2s}
-#likeBtn.liked svg,#likeBtn .fly{fill:#ff3b1f;stroke:#ff3b1f}
-#likeBtn .fly{position:absolute;top:12px;left:calc(50% - 13px);pointer-events:none}
+#likeBtn svg{width:30px;height:27px;overflow:visible;pointer-events:none}
+#likeBtn .heart path{fill:transparent;stroke:#333;stroke-width:80;stroke-linejoin:round}
+#likeBtn.liked .heart path{fill:#fd3440;stroke:#fd3440}
+#likeBtn span{position:relative}
 #likeBtn:focus-visible{outline:2px solid #000;outline-offset:3px}
 aside{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px;font:400 14px/1.35 var(--ui);max-height:calc(100% - 90px)}
 aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#000;color:#fff;font:500 14px/1 var(--ui);cursor:pointer}
@@ -136,8 +137,7 @@ aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;backgrou
   .intro p{margin-top:16px}
   #logo{display:none}
   #likeBtn{right:10px;width:58px;height:58px;margin-top:-29px;font-size:12px}
-  #likeBtn svg{width:22px;height:22px}
-  #likeBtn .fly{left:calc(50% - 11px)}
+  #likeBtn svg{width:26px;height:23.5px}
   #menu{top:10px;font-size:15px}
   #menu a{padding:0 15px}
   .page{width:calc(100% - 32px);padding-top:104px}
