@@ -33,6 +33,8 @@ if (!GL) $('#nogl').hidden = false;
 /* ───────── Состояние ───────── */
 let W = innerWidth, H = innerHeight, mobile = false, G = {};
 let mode = 'home', cur = 0, last = -1, openedFrom = -1, homeAmt = 1;
+let under = 'home', sceneA = 1;                          // что лежит под текстовой страницей и насколько оно видно
+const look = () => mode === 'page' ? under : mode;
 const HS = { p: 0, t: 0, v: 0, max: 0 };                   // скролл главной
 const PS = { p: 0, t: 0, max: 0, el: null };              // скролл страниц Experience и Contact
 const CS = { p: 0, t: 0, v: 0, max: 0, spring: false };    // скролл кейса
@@ -125,9 +127,8 @@ function homePose(i) {
 const pullShift = () => Math.sign(pullV) * H * .2 * (1 - Math.exp(-1.6 * Math.abs(pullV) / P.resist)) / .8; // чем дальше, тем туже
 const caseY = () => G.top - CS.p - pullShift();
 const heroPose = (i, top, g = 1) => ({ x: W / 2, y: top + heroH(i) * g / 2, w: G.caseW * g, h: heroH(i) * g, l: 0, r: P.radius });
-/* На текстовых страницах превью разлетаются за края экрана */
-const outPose = i => { const a = i * 2.4, r = Math.hypot(W, H) / 2 + 220, s = mobile ? 110 : 190; return { x: W / 2 + Math.cos(a) * r, y: H / 2 + Math.sin(a) * r, w: s, h: s / DATA[i].ar, l: 0, r: P.radius }; };
-const target = i => mode === 'home' ? homePose(i) : mode === 'page' ? outPose(i) : i === cur ? heroPose(i, caseY()) : slot(i);
+// под текстовой страницей превью стоят где стояли и просто гаснут
+const target = i => look() === 'home' ? homePose(i) : i === cur ? heroPose(i, caseY()) : slot(i);
 const nextPose = () => heroPose(wrap(cur + 1), caseY() + docH(cur), .84 + .16 * nextG);
 
 /* Та же линза, что в шейдере, — для подписей и зон клика */
@@ -204,7 +205,12 @@ function retarget(change, delay = () => 0) {
       if (y < -p.h / 2 - 20 || y > H + p.h / 2 + 20) Object.assign(p, { y: y < 0 ? -p.h / 2 : H + p.h / 2, l: 0 });
     });
   }
+  const hidden = mode === 'page' && sceneA < .05;
   change(); solveDock();
+  if (hidden) { // сцена погашена: ставим всё сразу на места, проявится уже там
+    for (const t of tiles) { t.pose = { ...target(t.i) }; t.delay = 0; for (const k of KEYS) t.off[k] = t.vel[k] = 0; }
+    return;
+  }
   tiles.forEach((t, i) => {
     const to = target(i);
     for (const k of KEYS) t.off[k] = from[i][k] - to[k];
@@ -239,7 +245,7 @@ function openPage(name, quiet) {
   const el = $('#page-' + name);
   if (PS.el === el) { PS.t = 0; return; }
   if (mode === 'page') closePage();
-  else retarget(() => { last = mode === 'case' ? cur : -1; mode = 'page'; stopScroll(); mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false; }, rank(mode === 'case' ? cur : -1));
+  else { under = mode; mode = 'page'; pull = flick = 0; mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false; }
   PS.el = el; PS.p = PS.t = 0; PS.max = Math.max(0, el.offsetHeight - H);
   el.style.transform = ''; el.inert = false; el.offsetWidth; el.classList.add('on'); clock.in = 0;
   sync(quiet); if (!quiet) el.focus({ preventScroll: true });
@@ -401,6 +407,7 @@ function step(dt, now) {
   if (pull && !touching && now - lastInput > 220) { pull = damp(pull, 0, 9, dt); if (Math.abs(pull) < .5) pull = 0; }
   pullV = damp(pullV, pull, touching ? 40 : 16, dt);
   nextG = damp(nextG, clamp(pullV / P.resist), 14, dt);
+  sceneA = damp(sceneA, mode === 'page' ? 0 : 1, mode === 'page' ? 13 : 6, dt);
   homeAmt = damp(homeAmt, mode === 'home' ? 1 : 0, mode === 'home' ? 6 : 14, dt);
   mouse.x = damp(mouse.x, calm.matches ? 0 : mouse.tx, 5, dt); mouse.y = damp(mouse.y, calm.matches ? 0 : mouse.ty, 5, dt);
 
@@ -419,8 +426,8 @@ function step(dt, now) {
     t.hov = damp(t.hov, mode === 'home' && (t.over || t.foc) ? 1 : 0, 9, dt);
     t.a = damp(t.a, 1, 10, dt);
     // след в столбике на месте открытого проекта: полупрозрачный
-    const far = mode === 'case' ? clamp(Math.hypot(t.pose.x - slot(t.i).x, t.pose.w - dock.s[t.i]) / 120) : 0;
-    t.ghost = mode === 'case' ? (t.i === cur ? damp(t.ghost, .35, 7, dt) : Math.min(damp(t.ghost, .35, 7, dt), far)) : damp(t.ghost, 0, 14, dt);
+    const inCase = look() === 'case', far = inCase ? clamp(Math.hypot(t.pose.x - slot(t.i).x, t.pose.w - dock.s[t.i]) / 120) : 0;
+    t.ghost = inCase ? (t.i === cur ? damp(t.ghost, .35, 7, dt) : Math.min(damp(t.ghost, .35, 7, dt), far)) : damp(t.ghost, 0, 14, dt);
     if (t.ghost < .004) t.ghost = 0;
     if (t.m.loaded) t.m.ready = damp(t.m.ready, 1, 7, dt);
   }
@@ -432,11 +439,14 @@ function step(dt, now) {
 const onScreen = p => p.y + p.h > -80 && p.y - p.h < H + 80;
 function paint(L) {
   if (!GL) return;
+  GL.canvas.style.opacity = sceneA > .995 ? 1 : sceneA;
+  const inCase = look() === 'case', shown = sceneA > .004;
   for (const t of tiles) if (t.vid) {
-    const vis = t.pose.w > 90 && onScreen(t.pose) && !calm.matches;
+    const vis = shown && t.pose.w > 90 && onScreen(t.pose) && !calm.matches;
     if (vis && t.vid.paused) t.vid.play().catch(() => {}); else if (!vis && !t.vid.paused) t.vid.pause();
     if (vis && t.vid.readyState > 2 && t.vid.currentTime !== t.vt) { t.vt = t.vid.currentTime; GL.upload(t.m.tex, t.vid); t.m.ar = t.vid.videoWidth / t.vid.videoHeight; }
   }
+  if (!shown) return;
   GL.begin(W, H, L);
   const put = t => {
     const p = t.pose, l = p.l;
@@ -446,10 +456,10 @@ function paint(L) {
     GL.draw({ ...p, w: p.w * s, h: p.h * s }, t.m, t.a, 1 + .05 * t.hov, t.foc && (mode === 'home' || t.i !== cur) ? 1 : 0, bx, by);
   };
   const ghosts = () => { for (const t of tiles) if (t.ghost) GL.draw(slot(t.i), t.m, t.ghost); };
-  const rest = tiles.filter(t => (mode === 'case' ? t.i !== cur : t.i !== last)).sort((a, b) => b.pose.w - a.pose.w);
-  const top = tiles[mode === 'case' ? cur : last];
-  if (mode === 'case' && nextA > .01) { const p = nextPose(); if (onScreen(p)) GL.draw(p, tiles[wrap(cur + 1)].m, nextA); }
-  if (mobile && mode === 'case') {
+  const rest = tiles.filter(t => (inCase ? t.i !== cur : t.i !== last)).sort((a, b) => b.pose.w - a.pose.w);
+  const top = tiles[inCase ? cur : last];
+  if (inCase && nextA > .01) { const p = nextPose(); if (onScreen(p)) GL.draw(p, tiles[wrap(cur + 1)].m, nextA); }
+  if (mobile && inCase) {
     put(top); rest.filter(t => t.pose.w > dock.size * 3).forEach(put);
     const bh = dock.size + 26; GL.draw({ x: W / 2, y: H - bh / 2, w: W + 4, h: bh + 4, l: 0, r: 0 }, BAR, 1 - homeAmt);
     ghosts(); rest.filter(t => t.pose.w <= dock.size * 3).forEach(put);
@@ -530,7 +540,8 @@ for (const a of menu.links) {
 $('#menu').addEventListener('pointerleave', () => menu.to(null));
 
 /* ───────── Experience и Contact ───────── */
-$('#jobs').innerHTML = window.JOBS.map((j, k) => `<li style="--d:${.28 + Math.min(k, 6) * .05}s"><time>${esc(j.dates)}</time><div><h2>${esc(j.company)}</h2><span>${esc(j.role)}</span></div><p>${esc(j.text)}</p></li>`).join('');
+$('#jobs').innerHTML = window.JOBS.map((j, k) => `<li style="--d:${.28 + Math.min(k, 6) * .05}s"><time>${esc(j.dates)}</time><div><h2>${j.url ? `<a href="${esc(j.url)}">${esc(j.company)}</a>` : esc(j.company)}</h2><span>${esc(j.role)}</span></div><div><p>${esc(j.text)}</p>${j.about ? `<p class="dim">${esc(j.about)}</p>` : ''}</div></li>`).join('');
+$('#more').innerHTML = window.MORE.map(s => `<section><h2>${esc(s.title)}</h2>${s.items.map(x => `<p>${rich(x)}</p>`).join('')}</section>`).join('');
 $('#ticks').innerHTML = Array.from({ length: 12 }, (_, k) => `<line x1="100" y1="10" x2="100" y2="${k % 3 ? 13 : 18}" transform="rotate(${k * 30} 100 100)"/>`).join('');
 const clock = { in: 0, zone: new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }),
   draw(dt) {
@@ -589,7 +600,7 @@ show(); layout(); solveDock();
 {
   const i = DATA.findIndex(d => d.slug === location.hash.slice(1));
   if (i >= 0) { mode = 'case'; cur = i; homeAmt = 0; mount(true); }
-  else if (PAGES.includes(location.hash.slice(1))) { homeAmt = 0; openPage(location.hash.slice(1), true); }
+  else if (PAGES.includes(location.hash.slice(1))) { homeAmt = sceneA = 0; openPage(location.hash.slice(1), true); }
   sync(true);
   tiles.forEach((t, k) => { // первое появление: превью разлетаются из центра
     const g = target(k); t.pose = { ...g };
@@ -602,5 +613,5 @@ show(); layout(); solveDock();
 if (GL) tiles.forEach(t => load(t).catch(e => console.warn('cover', e)));
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(frame);
-window.proto = { P, tiles, CS, HS, PS, menu, dock, step, get state() { return { mode, cur, pull, nextA }; } }; // для проверки из консоли
+window.proto = { P, tiles, CS, HS, PS, menu, dock, step, get state() { return { mode, under, sceneA, cur, pull, nextA }; } }; // для проверки из консоли
 }
