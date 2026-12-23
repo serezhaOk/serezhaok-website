@@ -3,7 +3,7 @@
    x, rx, ry, size — в единицах схемы (ширина 420), центр в нуле. to: куда ведут линии, '-' в начале — пунктир. */
 window.PROCESS = {
   title: 'How I design with AI agents',
-  lead: 'Agents run the blue steps. Light blue means we work together. The grey ones are me.',
+  lead: 'Agents run the white steps. Light blue means we work together. The grey ones are me.',
   outro: 'What we learn feeds the next round',
   levels: [
     [{ id: 'start', t: 'Start', rx: 70, ry: 30, size: 20, to: ['-tests', '-studies', '-funnels'], detail: 'Every round starts with what we already know about people and the product. No screens yet.' }],

@@ -27,7 +27,7 @@ window.Proc = (() => {
   end.el.querySelector('button').addEventListener('focus', e => { if (e.target.matches(':focus-visible')) api.travel(LAST, 700); });
   by.join = { k: D.join.level + 1, x: 0, rx: 0, ry: 0 };
 
-  const edges = [];
+  const edges = [], drawn = new Set();
   const link = (a, to) => { for (const t of to || []) { const dash = t[0] === '-', b = by[dash ? t.slice(1) : t]; edges.push({ a, b, dash, arrow: !dash && b !== by.join }); } };
   for (const nd of nodes) link(nd, nd.to);
   link(by.join, D.joinTo);
@@ -62,7 +62,7 @@ window.Proc = (() => {
     g.strokeStyle = gr; g.lineWidth = w; g.setLineDash(dash ? [w * 3, w * 3] : []); g.beginPath(); g.moveTo(a.x, a.y);
     for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
     g.lineTo(b.x, b.y); g.stroke();
-    if (!arrow || grow < 1) return;
+    if (!arrow || grow < .06) return;
     const o = pts.at(-3) || a, t = Math.atan2(b.y - o.y, b.x - o.x), l = 6.5 * U * clamp(b.s, .5, 1.3);
     g.setLineDash([]); g.strokeStyle = `rgba(${INK},${b.al * base})`; g.beginPath();
     g.moveTo(b.x - Math.cos(t - .75) * l, b.y - Math.sin(t - .75) * l); g.lineTo(b.x, b.y); g.lineTo(b.x - Math.cos(t + .75) * l, b.y - Math.sin(t + .75) * l); g.stroke();
@@ -80,18 +80,20 @@ window.Proc = (() => {
       if (!p) continue; const al = fog(p.d) * .5, r = q.s * p.s + soft(p.d) * .25; if (al < .02) continue;
       g.fillStyle = `rgba(120,116,140,${al * q.s / (q.s + soft(p.d) * .3)})`; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.3); g.fill();
     }
+    // возврат прочерчивается от последнего шага к зрителю и дальше остаётся, чтобы его было видно на обратном пути
     for (const { from, to, x } of D.back) {
-      const b = { to, x: W < 810 ? x : x * 1.2 }, a = by[from], far = Math.min(...b.to.map(t => by[t].k)) + .3, lo = Math.max(far, at - .7), hi = Math.min(a.k - .3, at + P.see + .2), N = Math.ceil((hi - lo) * 24);
-      const rail = N > 0 ? Array.from({ length: N + 1 }, (_, i) => pt(mix(lo, hi, i / N), b.x)) : [];
-      const out = bend(a, b.x, -1, GAP).reverse(), first = by[b.to.find(t => by[t].k + .3 === far)];
-      line([...(lo === far ? bend(first, b.x, 1, GAP) : []), ...rail, ...(hi === a.k - .3 ? out : [])], { base: .28 });
-      for (const t of b.to) line(bend(by[t], b.x, 1, GAP).reverse(), { base: by[t] === first ? 0 : .28, arrow: true });
-      const p = pt(first.k, first.x + Math.sign(b.x) * (first.rx + GAP + 5)), q = pt(first.k, first.x + Math.sign(b.x) * (first.rx + GAP));
-      line([p, q], { base: .28, arrow: true });
+      const a = by[from], rx = W < 810 ? x : x * 1.2, ends = to.map(t => by[t]), far = Math.min(...ends.map(q => q.k)) + .3;
+      if (at > a.k + .55) drawn.add(from); else if (at < far - .8) drawn.delete(from);
+      const done = drawn.has(from), grow = done ? 1 : smooth(clamp((at - a.k - .03) / .5));
+      if (!grow) continue;
+      const lo = Math.max(far, at - .7), hi = Math.min(a.k - .3, at + P.see + .2), N = Math.ceil((hi - lo) * 24);
+      line([...(hi === a.k - .3 ? bend(a, rx, -1, GAP) : []), ...(N > 0 ? Array.from({ length: N + 1 }, (_, i) => pt(mix(hi, lo, i / N), rx)) : [])], { base: .28, grow });
+      if (done) for (const q of ends) line(bend(q, rx, 1, GAP).reverse(), { base: .28, arrow: true });
     }
+    // линия растёт вместе со скроллом: у шага её ещё нет, к следующему шагу она как раз дотягивается
     for (const e of edges) {
-      if (e.b.k < at - .8 || e.a.k > at + P.see + .4 || at < e.a.k - .78) continue;
-      line(curve(e.a, e.b), { dash: e.dash, grow: smooth(clamp((at - e.a.k + .8) / .75)), arrow: e.arrow });
+      const grow = clamp(((at - e.a.k) / (e.b.k - e.a.k) - .04) / .84);
+      if (grow && e.b.k > at - .8) line(curve(e.a, e.b), { dash: e.dash, grow, arrow: e.arrow });
     }
   }
   function place() {
@@ -121,7 +123,7 @@ window.Proc = (() => {
   const api = {
     el, LAST, travel() {}, layout,
     length: params => LAST * params.pace,
-    open() { intro = 1; over = focus = tapped = null; },
+    open() { intro = 1; over = focus = tapped = null; drawn.clear(); },
     frame(p, dt, mouse, params, still) {
       P = params; S = 1000 * P.gap;
       intro = still ? 0 : intro * Math.exp(-3.2 * dt); if (intro < .001) intro = 0;

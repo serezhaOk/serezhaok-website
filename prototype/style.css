@@ -91,8 +91,7 @@ a{color:inherit}
 .pn b{font-weight:500}
 .pn span{max-width:15em;text-wrap:balance;font:400 calc(12px*var(--u))/1.25 var(--ui);opacity:.68}
 .pn.first{--bg-n:#000;--bg-h:#333;color:#fff}
-.pn.agent{--bg-n:#006fd6;--bg-h:#005fb8;color:#fff}
-.pn.agent span{opacity:.9}
+.pn.agent{--bg-n:#fff;--bg-h:#f7f6f8;box-shadow:inset 0 0 0 calc(1px*var(--u)) rgba(0,0,0,.14)}
 .pn.both{--bg-n:#dcebfc;--bg-h:#c9e0fa}
 .pn.act{background:var(--bg-h)}
 .pn:focus-visible{outline:2px solid #000;outline-offset:5px}
