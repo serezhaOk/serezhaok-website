@@ -28,7 +28,7 @@ window.Proc = (() => {
   by.join = { k: D.join.level + 1, z: D.join.level + 1, y: 0, x: 0, rx: 0, ry: 0 };
 
   const edges = [], drawn = new Set();
-  const link = (a, to) => { for (const t of to || []) { const dash = t[0] === '-', b = by[dash ? t.slice(1) : t]; edges.push({ a, b, dash, arrow: !dash && b !== by.join }); } };
+  const link = (a, to) => { for (const t of to || []) { const dash = t[0] === '-', b = by[dash ? t.slice(1) : t]; edges.push({ a, b, dash }); } };
   for (const nd of nodes) link(nd, nd.to);
   link(by.join, D.joinTo);
   const dust = Array.from({ length: 150 }, () => ({ a: Math.random() * 6.283, r: .35 + Math.random() * 1.1, k: Math.random(), s: .6 + Math.random() * 1.6 }));
@@ -47,7 +47,7 @@ window.Proc = (() => {
     el.style.setProperty('--u', U);
   }
   /* Одна линия — один путь постоянной толщины; туман вдоль неё даёт градиент прозрачности */
-  function line(world, { dash, base = .55, grow = 1, arrow }) {
+  function line(world, { dash, base = .55, grow = 1, arrow, merge }) {
     const m = world.length - 1, end = grow * m, pts = [];
     for (let i = 0; i <= m && i < end + 1; i++) {
       let q = world[i];
@@ -63,11 +63,13 @@ window.Proc = (() => {
     for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
     g.lineTo(b.x, b.y); g.stroke();
     if (!arrow || grow < .06) return;
-    // на кончике летит ромбик с вогнутыми сторонами
-    const l = 5.5 * U * clamp(b.s, .55, 1.25), c = l * .16;
-    g.setLineDash([]); g.fillStyle = `rgba(${INK},${b.al * Math.min(1, base * 1.7)})`; g.beginPath(); g.moveTo(b.x, b.y - l);
-    g.quadraticCurveTo(b.x + c, b.y - c, b.x + l, b.y); g.quadraticCurveTo(b.x + c, b.y + c, b.x, b.y + l);
-    g.quadraticCurveTo(b.x - c, b.y + c, b.x - l, b.y); g.quadraticCurveTo(b.x - c, b.y - c, b.x, b.y - l); g.fill();
+    // на кончике летит ромбик с вогнутыми сторонами, остриём по ходу линии
+    const o = pts.at(-3) || a, l = 5.5 * U * clamp(b.s, .55, 1.25), c = l * .16;
+    // сходящиеся линии перед самой точкой встречи выравниваются, чтобы ромбики сложились в один
+    const dir = Math.atan2(b.y - o.y, b.x - o.x), turn = mix(dir, -Math.PI / 2, merge ? smooth(clamp((grow - .85) / .15)) : 0);
+    g.setLineDash([]); g.fillStyle = `rgba(${INK},${b.al * Math.min(1, base * 1.7)})`;
+    g.save(); g.translate(b.x, b.y); g.rotate(turn); g.beginPath(); g.moveTo(l, 0);
+    g.quadraticCurveTo(c, c, 0, l); g.quadraticCurveTo(-c, c, -l, 0); g.quadraticCurveTo(-c, -c, 0, -l); g.quadraticCurveTo(c, -c, l, 0); g.fill(); g.restore();
   }
   // от середины верхней грани к середине нижней: из блока выходит и в блок входит вертикально
   const GAP = 10;
@@ -95,7 +97,7 @@ window.Proc = (() => {
     // линия растёт вместе со скроллом: у шага её ещё нет, к следующему шагу она как раз дотягивается
     for (const e of edges) {
       const grow = clamp(((at - e.a.k) / (e.b.k - e.a.k) - .04) / .84);
-      if (grow && e.b.k > at - .8) line(curve(e.a, e.b), { dash: e.dash, grow, arrow: e.arrow });
+      if (grow && e.b.k > at - .8) line(curve(e.a, e.b), { dash: e.dash, grow, merge: !e.dash, arrow: e.b !== by.join || at < e.b.k + .04 }); // в точке схода ромбики сливаются и летят дальше
     }
   }
   function place() {
