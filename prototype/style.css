@@ -158,12 +158,14 @@ aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;backgrou
   .intro{width:calc(100vw - 40px)}
   .intro h1{font-size:clamp(34px,10.4vw,60px)}
   .intro p{margin-top:16px}
-  #logo{display:none}
-  #likeBtn{right:10px;width:58px;height:58px;margin-top:-29px;font-size:12px}
+  #logo{top:14px;left:20px;transition:opacity .25s,visibility .25s}
+  #logo.away{opacity:0;visibility:hidden}
+  #likeBtn{right:12px;top:auto;bottom:126px;width:58px;height:58px;margin-top:0;font-size:12px}
   #likeBtn svg{width:26px;height:23.5px}
-  #menu{top:10px;font-size:15px}
+  #menu{top:auto;bottom:12px;font-size:15px}
+  #home footer{padding-bottom:104px}
   #menu a{padding:0 15px}
-  .page{width:calc(100% - 32px);padding-top:104px}
+  .page{width:calc(100% - 32px);padding-top:104px;padding-bottom:104px}
   #jobs{margin-top:44px}
   #jobs li{grid-template-columns:minmax(0,1fr)}
   #more{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:36px}
@@ -177,7 +179,7 @@ aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;backgrou
   .doc .m.c3{grid-template-columns:1fr!important}
   .doc .next{margin-top:90px;font-size:17px}
   .doc .next i{width:64px}
-  .case aside{bottom:64px}
+  aside{top:8px;right:12px;bottom:auto;flex-direction:column;max-height:calc(100% - 84px)}
   #tuneBtn{width:44px;padding:0}
   #tuneBtn svg{display:block;margin:auto}
   #tuneBtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

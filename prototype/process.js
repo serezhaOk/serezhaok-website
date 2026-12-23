@@ -42,7 +42,7 @@ window.Proc = (() => {
   const soft = d => d >= 0 ? P.haze * clamp((d - .1) / Math.max(.3, P.see)) ** .8 : P.haze * clamp((-d - .15) / .6);
 
   function layout(w, h) {
-    W = w; H = h; U = clamp(Math.min(W / 440, H / 440), .7, 2); rise = H * .5; cy = H * .6;
+    W = w; H = h; U = clamp(Math.min(W / 440, H / 440), .7, 2); rise = H * .5; cy = H * (W < 810 ? .52 : .6);
     const r = Math.min(devicePixelRatio || 1, 2); cv.width = W * r; cv.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
     el.style.setProperty('--u', U);
   }
@@ -120,7 +120,7 @@ window.Proc = (() => {
     }
     if (!nd) return;
     const p = nd.p, rx = nd.rx * U * p.s, ry = nd.ry * U * p.s; let x, y;
-    if (W < 810 || nd.pair) { x = W < 810 ? (W - card.w) / 2 : clamp(p.x - card.w / 2, 20, W - card.w - 20); y = p.y + ry + 14; if (y + card.h > H - 76) y = p.y - ry - 14 - card.h; }
+    if (W < 810 || nd.pair) { x = W < 810 ? (W - card.w) / 2 : clamp(p.x - card.w / 2, 20, W - card.w - 20); y = p.y + ry + 14; if (y + card.h > H - 84) y = p.y - ry - 14 - card.h; }
     else { x = p.x + rx + 16; if (x + card.w > W - 20) x = p.x - rx - 16 - card.w; y = clamp(p.y - card.h / 2, 80, H - card.h - 20); }
     card.style.transform = `translate(${x}px,${y}px)`;
   }

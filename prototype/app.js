@@ -90,7 +90,7 @@ function layout() {
   HS.max = foot + $('footer', home).offsetHeight - H;
   HS.t = clamp(HS.t, 0, HS.max); HS.p = clamp(HS.p, 0, HS.max);
   // Столбик слева, на телефоне — лента снизу
-  if (mobile) { dock.pitch = Math.min(40, (W - 24) / n); dock.size = dock.pitch - 3; dock.start = (W - dock.pitch * n) / 2; dock.edge = H - 14; }
+  if (mobile) { dock.pitch = Math.min(40, (W - 24) / n); dock.size = dock.pitch - 3; dock.start = (W - dock.pitch * n) / 2; dock.edge = H - 80; } // под лентой стоит меню
   else { dock.pitch = Math.min(46, (H - 118) / n); dock.size = dock.pitch - 6; dock.start = Math.max(76, (H - dock.pitch * n) / 2); dock.edge = 24; }
   document.documentElement.style.setProperty('--cw', caseW + 'px');
   for (const d of docCache.values()) sizeDoc(d);
@@ -133,7 +133,8 @@ const target = i => look() === 'home' ? homePose(i) : i === cur ? heroPose(i, ca
 const nextPose = () => heroPose(wrap(cur + 1), caseY() + docH(cur), .84 + .16 * nextG);
 
 /* Та же линза, что в шейдере, — для подписей и зон клика */
-const lensNow = () => ({ k: P.lens + P.boost * lensV, z: P.zoom * lensV, R: Math.hypot(W, H) / 2 });
+// на телефоне изгиб от скролла еле заметен: экран мал, и полный выглядит слишком сильным
+const lensNow = (q = mobile ? .12 : 1) => ({ k: P.lens + P.boost * lensV * q, z: P.zoom * lensV * q, R: Math.hypot(W, H) / 2 });
 function bendPt(x, y, l, L) {
   x -= W / 2; y -= H / 2;
   const r2 = (x * x + y * y) / (L.R * L.R), f = mix(1, (1 - L.z) * (1 + L.k * r2 / (1 + .25 * r2)), l);
@@ -314,7 +315,7 @@ addEventListener('wheel', e => {
 }, { passive: false });
 
 const inDock = (x, y) => mode === 'case' && (mobile
-  ? y > dock.edge - dock.size - 14
+  ? y > dock.edge - dock.size - 14 && y < dock.edge + 14
   : x < dock.edge + dock.size * (dock.amt > .3 ? 1 + P.dock : 1) + 14 && y > dock.start - 12 && y < dock.start + dock.pitch * n + 12);
 let moved = false, down = null, scrub = false;
 const onDown = e => {
@@ -404,6 +405,8 @@ function step(dt, now) {
   if (PS.el === Proc.el) { PS.p = damp(PS.p, PS.t, lam, dt); Proc.frame(PS.p, dt, mouse, P, calm.matches); }
   else if (PS.el) { PS.p = damp(PS.p, PS.t, lam, dt); PS.el.style.transform = `translate3d(0,${-PS.p}px,0)`; if (PS.el.id === 'page-contact') clock.draw(dt); }
   menu.step(dt);
+  // на телефоне имя лежало бы поверх текста, поэтому видно только у верха страницы
+  $('#logo').classList.toggle('away', mobile && PS.el !== Proc.el && (mode === 'home' ? HS.p : mode === 'case' ? CS.p : PS.p) > 24);
   const speed = 1 - Math.exp(-Math.abs(HS.p - was) / dt / 1500);
   lensV = damp(lensV, speed, speed > lensV ? 12 : 4.5, dt); // прогибается быстро, расправляется медленнее
   if (calm.matches) lensV = 0;
@@ -471,7 +474,7 @@ function paint(L) {
   if (inCase && nextA > .01) { const p = nextPose(); if (onScreen(p)) GL.draw(p, tiles[wrap(cur + 1)].m, nextA); }
   if (mobile && inCase) {
     put(top); rest.filter(t => t.pose.w > dock.size * 3).forEach(put);
-    const bh = dock.size + 26; GL.draw({ x: W / 2, y: H - bh / 2, w: W + 4, h: bh + 4, l: 0, r: 0 }, BAR, 1 - homeAmt);
+    const bh = H - dock.edge + dock.size + 12; GL.draw({ x: W / 2, y: H - bh / 2, w: W + 4, h: bh + 4, l: 0, r: 0 }, BAR, 1 - homeAmt);
     ghosts(); rest.filter(t => t.pose.w <= dock.size * 3).forEach(put);
   } else { ghosts(); rest.forEach(put); if (top) put(top); }
 }
