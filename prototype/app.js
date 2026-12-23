@@ -68,30 +68,24 @@ function layout() {
   W = innerWidth; H = innerHeight; mobile = W < 810;
   // Плитка: две колонки, правая сдвинута вниз, у каждой карточки своя ширина и край
   const cw = mobile ? W * .96 : Math.min(W * .76, 1360), gap = cw * (mobile ? .045 : .05), col = (cw - gap) / 2;
-  const y = [H * 1.02, H * 1.02 + (mobile ? 90 : col * .34)], grid = [];
+  // Текст стоит вверху, всё остальное начинается под ним
+  const text = $('.intro'), textY = mobile ? 92 : clamp(H * .15, 96, 150), low = textY + text.offsetHeight + (mobile ? 36 : clamp(H * .07, 40, 72));
+  text.style.top = textY + 'px';
+  const first = Math.max(H * .9, low + H * .3), y = [first, first + (mobile ? 90 : col * .34)], grid = [];
   DATA.forEach((d, i) => {
     const c = i % 2, w = col * (mobile ? mix(d.f, 1, .4) : d.f), h = w / d.ar, x0 = W / 2 - cw / 2 + c * (col + gap);
     const x = x0 + (d.side < 0 ? 0 : d.side > 0 ? col - w : (col - w) / 2) + w / 2;
     grid.push({ x, y: y[c] + h / 2, w, h });
     y[c] += h + (mobile ? 78 : 118);
   });
-  // Первый экран: пять превью вокруг текста
+  // Первый экран: под текстом пять превью свободным рядом. Доли: центр по x, отступ верха от начала ряда, ширина
   const F = mobile
-    ? [[.24, .17, .36], [.77, .24, .4], [.2, .8, .34], [.72, .78, .42], [.44, .97, .3]]
-    : [[.17, .27, .19], [.81, .24, .2], [.14, .76, .14], [.87, .77, .17], [.47, .97, .15]];
-  const intro = F.map(([x, yy, w], i) => ({ x: x * W, y: yy * H, w: w * W, h: Math.min(w * W / DATA[i].ar, H * (mobile ? .2 : .36)) }))
-    .map((p, i) => ({ ...p, w: Math.min(p.w, p.h * DATA[i].ar) }));
-  if (mobile) { // на телефоне превью держатся выше и ниже текста, какой бы длины он ни был
-    const half = $('.intro').offsetHeight / 2, up = H * .5 - half - 18, low = H * .5 + half + 18;
-    intro.forEach((p, i) => {
-      if (i < 2) { const h = Math.min(p.h, up - 66); p.w *= h / p.h; p.h = h; p.y = Math.min(p.y, up - h / 2); }
-      else p.y = Math.max(p.y, low + p.h / 2);
-    });
-  }
+    ? [[.25, 0, .42], [.75, .05, .4], [.2, .25, .32], [.7, .3, .42], [.4, .46, .3]]
+    : [[.14, .03, .19], [.69, .08, .17], [.335, .17, .13], [.88, 0, .15], [.505, .02, .15]];
+  const intro = F.map(([x, up, w], i) => { const h = Math.min(w * W / DATA[i].ar, H * (mobile ? .22 : .36)); return { x: x * W, y: low + up * H + h / 2, w: h * DATA[i].ar, h }; });
   const caseW = mobile ? W - 32 : Math.min(1040, W - 260);
   const foot = Math.max(...y) + 140;
-  G = { grid, intro, caseW, foot, top: mobile ? 72 : 92 };
-  $('.intro').style.top = H * (mobile ? .5 : .51) + 'px';
+  G = { grid, intro, low, caseW, foot, top: mobile ? 72 : 92 };
   $('footer', home).style.top = foot + 'px';
   HS.max = foot + $('footer', home).offsetHeight - H;
   HS.t = clamp(HS.t, 0, HS.max); HS.p = clamp(HS.p, 0, HS.max);
@@ -486,7 +480,7 @@ function dom(L) {
   home.style.visibility = homeAmt < .01 ? 'hidden' : '';
   if (homeAmt >= .01) {
     home.style.opacity = homeAmt; home.style.transform = `translate3d(0,${-HS.p}px,0)`;
-    const k = clamp(HS.p / (H * .6)); $('.intro').style.opacity = 1 - k; $('.intro').style.scale = 1 - .12 * k;
+    const k = clamp(HS.p / (H * .34)); $('.intro').style.opacity = 1 - k; $('.intro').style.scale = 1 - .12 * k;
   }
   /* подписи и зоны клика проходят через ту же линзу */
   for (const t of tiles) {
@@ -626,10 +620,10 @@ show(); layout(); solveDock();
   if (i >= 0) { mode = 'case'; cur = i; homeAmt = 0; mount(true); }
   else if (PAGES.includes(location.hash.slice(1))) { homeAmt = sceneA = 0; openPage(location.hash.slice(1), true); }
   sync(true);
-  tiles.forEach((t, k) => { // первое появление: превью разлетаются из центра
+  tiles.forEach((t, k) => { // первое появление: превью разлетаются из середины ряда
     const g = target(k); t.pose = { ...g };
     if (mode === 'home' && k < G.intro.length && !calm.matches) {
-      Object.assign(t.off, { x: W / 2 - g.x, y: H / 2 - g.y, w: 1 - g.w, h: 1 - g.h }); t.delay = .15 + k * .06;
+      Object.assign(t.off, { x: W / 2 - g.x, y: G.low + H * .2 - g.y, w: 1 - g.w, h: 1 - g.h }); t.delay = .15 + k * .06;
       for (const q of KEYS) t.pose[q] += t.off[q];
     }
   });
