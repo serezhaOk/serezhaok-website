@@ -7,7 +7,7 @@ window.Proc = (() => {
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
   const INK = '17,17,17', F = 900; // F — расстояние до точки резкости
   const nodes = [], by = {};
-  const add = (tag, cls, html, o) => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; world.append(e); const n = { el: e, x: 0, rx: 0, ry: 0, ...o }; nodes.push(n); if (n.id) by[n.id] = n; return n; };
+  const add = (tag, cls, html, o) => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; world.append(e); const n = { el: e, x: 0, y: 0, rx: 0, ry: 0, ...o }; n.z = n.k + (o.dz || 0); nodes.push(n); if (n.id) by[n.id] = n; return n; };
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const hover = matchMedia('(hover:hover)').matches;
   add('div', 'ptitle', `<h1>${esc(D.title)}</h1><p class="lead"><span>${esc(D.lead)} ${hover ? 'Scroll to go deeper, hover a step for details.' : 'Scroll to go deeper, tap a step for details.'}</span></p>`, { k: 0 });
@@ -25,7 +25,7 @@ window.Proc = (() => {
   const end = add('div', 'pend', `<p>${esc(D.outro)}</p><button type="button" class="btn dark">Next round</button>`, { k: LAST });
   end.el.querySelector('button').addEventListener('click', () => api.travel(by.map.k, 3200));
   end.el.querySelector('button').addEventListener('focus', e => { if (e.target.matches(':focus-visible')) api.travel(LAST, 700); });
-  by.join = { k: D.join.level + 1, x: 0, rx: 0, ry: 0 };
+  by.join = { k: D.join.level + 1, z: D.join.level + 1, y: 0, x: 0, rx: 0, ry: 0 };
 
   const edges = [], drawn = new Set();
   const link = (a, to) => { for (const t of to || []) { const dash = t[0] === '-', b = by[dash ? t.slice(1) : t]; edges.push({ a, b, dash, arrow: !dash && b !== by.join }); } };
@@ -63,15 +63,17 @@ window.Proc = (() => {
     for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
     g.lineTo(b.x, b.y); g.stroke();
     if (!arrow || grow < .06) return;
-    const o = pts.at(-3) || a, t = Math.atan2(b.y - o.y, b.x - o.x), l = 6.5 * U * clamp(b.s, .5, 1.3);
-    g.setLineDash([]); g.strokeStyle = `rgba(${INK},${b.al * base})`; g.beginPath();
-    g.moveTo(b.x - Math.cos(t - .75) * l, b.y - Math.sin(t - .75) * l); g.lineTo(b.x, b.y); g.lineTo(b.x - Math.cos(t + .75) * l, b.y - Math.sin(t + .75) * l); g.stroke();
+    // на кончике летит ромбик с вогнутыми сторонами
+    const l = 5.5 * U * clamp(b.s, .55, 1.25), c = l * .16;
+    g.setLineDash([]); g.fillStyle = `rgba(${INK},${b.al * Math.min(1, base * 1.7)})`; g.beginPath(); g.moveTo(b.x, b.y - l);
+    g.quadraticCurveTo(b.x + c, b.y - c, b.x + l, b.y); g.quadraticCurveTo(b.x + c, b.y + c, b.x, b.y + l);
+    g.quadraticCurveTo(b.x - c, b.y + c, b.x - l, b.y); g.quadraticCurveTo(b.x - c, b.y - c, b.x, b.y - l); g.fill();
   }
   // от середины верхней грани к середине нижней: из блока выходит и в блок входит вертикально
-  const GAP = 7;
-  const curve = (a, b) => Array.from({ length: 33 }, (_, i) => { const t = i / 32, p = pt(a.k, a.x, a.rx ? -a.ry - GAP : 0), q = pt(b.k, b.x, b.rx ? b.ry + GAP : 0); return { k: mix(p.k, q.k, t), x: mix(p.x, q.x, smooth(t)), y: mix(p.y, q.y, t) }; });
+  const GAP = 10;
+  const curve = (a, b) => Array.from({ length: 33 }, (_, i) => { const t = i / 32, p = pt(a.z, a.x, a.rx ? a.y - a.ry - GAP : 0), q = pt(b.z, b.x, b.rx ? b.y + b.ry + GAP : 0); return { k: mix(p.k, q.k, t), x: mix(p.x, q.x, smooth(t)), y: mix(p.y, q.y, t) }; });
   // четверть дуги от боковой грани блока к направляющей вдоль стенки
-  const bend = (nd, x, dir, gap) => Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2, x0 = nd.x + Math.sign(x) * (nd.rx + gap); return pt(nd.k + dir * .3 * (1 - Math.cos(t)), mix(x0, x, Math.sin(t))); });
+  const bend = (nd, x, dir, gap) => Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2, x0 = nd.x + Math.sign(x) * (nd.rx + gap); return pt(mix(nd.z, nd.k + dir * .3, 1 - Math.cos(t)), mix(x0, x, Math.sin(t)), nd.y * Math.cos(t)); });
 
   function draw(still) {
     g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
@@ -98,7 +100,7 @@ window.Proc = (() => {
   }
   function place() {
     for (const nd of nodes) {
-      const p = project(pt(nd.k, nd.x)), a = p ? fog(p.d) : 0, on = a > .012;
+      const p = project(pt(nd.z, nd.x, nd.y)), a = p ? fog(p.d) : 0, on = a > .012;
       if (on !== nd.on) { nd.on = on; nd.el.classList.toggle('off', !on); }
       if (!on) continue;
       const b = Math.round(soft(p.d) / p.s * 2) / 2;
