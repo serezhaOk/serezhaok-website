@@ -1,0 +1,14 @@
+{
+  "name": "serezhaok-likes",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "LIKES", "class_name": "Likes" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Likes"] }],
+  "vars": {
+    // откуда можно лайкать
+    "ORIGINS": ["https://serezhaok.com", "https://www.serezhaok.com", "http://localhost:3000", "http://localhost:8123"],
+    // новый кейс добавляется сюда
+    "SLUGS": ["musescore", "raiffeisen", "muse-group", "ori-scan", "sleepiest", "like", "avalytics", "prototypes", "cisco", "chatgpt", "practice", "motion", "transfers", "mobile", "others"]
+  }
+}

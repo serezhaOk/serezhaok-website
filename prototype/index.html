@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio motion prototype</title>
+<meta name="claude:search" content="Interactive motion prototype of a designer portfolio. Project previews scroll in a staggered two-column grid under a concave lens that deepens with scroll speed; clicking one grows it into a case study while the rest fly into a thumbnail dock on the left. Pulling past the end of a case opens the next one. A settings panel in Russian tunes lens, springs and scroll resistance. A blurred pill menu leads to a Process page, where scrolling flies through a foggy 3D flowchart, and a Contact page with an analog clock. White page, large grotesque type.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500&family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <nav id="hits" aria-label="Projects"></nav>
+  <section id="home">
+    <div class="intro">
+      <h1>Better products, by&nbsp;design.</h1>
+      <p>12 years of product design, from a bank with 10M+ clients to B2C startups. With a background in motion and brand, I’m lately all in on AI: building agent workflows and prototypes in&nbsp;code.</p>
+    </div>
+    <footer>
+      <h2>Let's talk</h2>
+      <nav aria-label="Contacts">
+        <a href="https://www.linkedin.com/in/sergey-diuzhev-988b3aa7/">LinkedIn</a>
+        <a href="https://t.me/serezhaok">Telegram</a>
+        <a href="https://www.are.na/sergei-d/channels">Are.na</a>
+        <a href="https://www.instagram.com/srzh_dzhv/">Instagram</a>
+      </nav>
+    </footer>
+  </section>
+  <div id="docs"></div>
+  <div id="caps" aria-hidden="true"></div>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <a id="nextHit" href="#" tabindex="-1" aria-hidden="true"></a>
+  <i id="dot" aria-hidden="true"></i>
+  <div id="tip" aria-hidden="true"><b></b><span></span></div>
+</div>
+<main id="pages">
+  <section class="page" id="page-process" tabindex="-1" aria-label="Process" inert>
+    <canvas aria-hidden="true"></canvas>
+    <div class="world"></div>
+    <div id="procTip" aria-hidden="true"><b></b><span></span></div>
+  </section>
+  <section class="page" id="page-experience" tabindex="-1" inert>
+    <h1>Experience</h1>
+    <div class="lead">
+      <p>Lead Product Designer with 12 years of experience designing and scaling customer-facing digital products across fintech, creator tools, education and large-scale consumer platforms.</p>
+    </div>
+    <ol id="jobs"></ol>
+    <div id="more"></div>
+  </section>
+  <section class="page" id="page-contact" tabindex="-1" inert>
+    <h1>Let’s talk</h1>
+    <div class="cols">
+      <div>
+        <p class="big">I’m a product designer with a background in branding and motion. I’m based in Portugal now and open to new, interesting projects.</p>
+        <p class="acts mail"><a class="btn dark" href="mailto:serezhaok@gmail.com">serezhaok@gmail.com</a><button class="btn" type="button" id="copyMail">Copy</button></p>
+        <p class="acts">
+          <a class="btn" href="https://www.linkedin.com/in/sergey-diuzhev-988b3aa7/">LinkedIn</a>
+          <a class="btn" href="https://t.me/serezhaok">Telegram</a>
+          <a class="btn" href="https://www.instagram.com/srzh_dzhv/">Instagram</a>
+          <a class="btn" href="https://www.are.na/sergei-d/channels">Are.na</a>
+        </p>
+        <p class="acts cv"><a class="btn" href="https://docs.google.com/document/d/1BZIcW0FjKQO50sVNYdcPDYwNKMpxmCQ5XBszdDlX1ZY/export?format=pdf">Download CV</a></p>
+      </div>
+      <figure id="clock">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="100" fill="#f3f2f4"/>
+          <g id="ticks" stroke="#000" stroke-width="2" stroke-linecap="round"></g>
+          <line id="hh" x1="100" y1="100" x2="100" y2="56" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+          <line id="mm" x1="100" y1="100" x2="100" y2="28" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+          <line id="ss" x1="100" y1="118" x2="100" y2="22" stroke="#ff3b1f" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="4.5" fill="#ff3b1f"/>
+        </svg>
+        <figcaption><b id="clockText"></b> in Portugal</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+<a id="logo" href="#">Sergey Diuzhev</a>
+<nav id="menu" aria-label="Main">
+  <i id="bubble" aria-hidden="true"></i>
+  <a href="#" data-go="work">Selected work</a>
+  <a href="#process" data-go="process">Process</a>
+  <a href="#contact" data-go="contact">Contact</a>
+</nav>
+<button id="likeBtn" type="button" inert><svg viewBox="-210 -190 420 380" aria-hidden="true"><clipPath id="heartClip"><path d="M0-127C28-159 64-180 99-180 154-180 200-136 200-66 200 12 109 101 10 175 1 180 1 180 0 180-1 180-1 180-10 175-109 101-200 12-200-66-200-136-154-180-99-180-64-180-28-159 0-127Z"/></clipPath><clipPath id="outClip"><path clip-rule="evenodd" d="M-900-900H900V900H-900ZM0-127C28-159 64-180 99-180 154-180 200-136 200-66 200 12 109 101 10 175 1 180 1 180 0 180-1 180-1 180-10 175-109 101-200 12-200-66-200-136-154-180-99-180-64-180-28-159 0-127Z"/></clipPath><g class="rays" clip-path="url(#outClip)"></g><g class="pop"><g class="heart" clip-path="url(#heartClip)"><path d="M0-127C28-159 64-180 99-180 154-180 200-136 200-66 200 12 109 101 10 175 1 180 1 180 0 180-1 180-1 180-10 175-109 101-200 12-200-66-200-136-154-180-99-180-64-180-28-159 0-127Z"/></g><g class="fills" clip-path="url(#heartClip)"></g></g></svg><span>0</span></button>
+<aside lang="ru">
+  <button id="tuneBtn" type="button" aria-expanded="false" aria-controls="tune"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 6h8m5 0h3M2 14h3m5 0h8"/><circle cx="12.5" cy="6" r="2.3"/><circle cx="7.5" cy="14" r="2.3"/></svg><span>Настройки</span></button>
+  <form id="tune" hidden></form>
+</aside>
+<p id="nogl" lang="ru" hidden>Прототипу нужен WebGL 2. Откройте его в свежей версии Chrome, Safari или Firefox с включённым аппаратным ускорением.</p>
+<script src="data.js"></script>
+<script src="jobs.js"></script>
+<script src="gl.js"></script>
+<script>window.LIKES_API = location.hostname === "localhost" ? "" : "https://serezhaok-likes.serezhaok.workers.dev";</script>
+<script src="like.js"></script>
+<script src="process-data.js"></script>
+<script src="process.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
