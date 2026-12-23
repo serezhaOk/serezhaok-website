@@ -38,7 +38,7 @@ a{color:inherit}
 
 /* Меню: стекло и серый баббл, который перелетает между пунктами */
 /* Общее стекло меню, подсказки и лайка */
-#menu,#tip,#likeBtn{background:rgba(255,255,255,.74);-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);box-shadow:inset 0 0 0 1px rgba(0,0,0,.07)}
+#menu,#tip,#procTip,#likeBtn{background:rgba(255,255,255,.74);-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);box-shadow:inset 0 0 0 1px rgba(0,0,0,.07)}
 #menu{position:fixed;top:18px;left:50%;display:flex;padding:4px;border-radius:99px;transform:translateX(-50%);font:400 16px/1 var(--ui);letter-spacing:-.005em}
 #menu a{position:relative;display:flex;align-items:center;height:44px;padding:0 18px;border-radius:99px;color:#5c5c5c;text-decoration:none;white-space:nowrap;transition:color .2s;-webkit-tap-highlight-color:transparent}
 #menu a:hover,#menu a[aria-current]{color:#000}
@@ -80,6 +80,28 @@ a{color:inherit}
 #clock svg{display:block;width:100%}
 #clock figcaption{margin-top:16px}
 #clock b{font-weight:500;color:#000;font-variant-numeric:tabular-nums}
+
+/* Process: слои в пространстве, положение и туман задаёт process.js */
+#page-process{inset:0;width:auto;height:100%;margin:0;padding:0;overflow:clip;will-change:auto}
+#page-process canvas{position:absolute;inset:0;width:100%;height:100%}
+.world>*{position:absolute;top:0;left:0}
+.world .off{opacity:0!important;pointer-events:none;filter:none!important}
+.pn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2px*var(--u));width:calc(var(--rx)*2px*var(--u));height:calc(var(--ry)*2px*var(--u));padding:0 calc(14px*var(--u));border:calc(2.25px*var(--u)) solid #111;border-radius:50%;background:#fff;color:#000;font:500 calc(var(--fs)*1px*var(--u))/1.12 var(--text);text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .2s}
+.pn b{font-weight:500}
+.pn span{max-width:13.5em;text-wrap:balance;font:400 calc(12.5px*var(--u))/1.22 var(--ui);color:#444}
+.pn.first{border-width:calc(3px*var(--u))}
+.pn.agent,.pn.both{border-color:#0077e6}
+.pn.both::after{content:"";position:absolute;inset:calc(3px*var(--u));border:calc(1.5px*var(--u)) solid #111;border-radius:50%}
+.pn.act{background:#f1f0f4}
+.pn:focus-visible{outline:2px solid #000;outline-offset:5px}
+.ptitle{width:min(88vw,1000px);text-align:center}
+.ptitle h1{font-size:clamp(40px,6.6vw,96px);text-wrap:balance}
+.ptitle .lead{display:block;margin:24px auto 0;max-width:33em;color:var(--dim);font:500 clamp(16px,1.25vw,18px)/1.4 var(--text);text-wrap:balance}
+.pend{width:min(86vw,760px);text-align:center;font-size:clamp(32px,4.6vw,66px);line-height:1.06;letter-spacing:-.025em;text-wrap:balance}
+.pend .btn{margin-top:28px;letter-spacing:0}
+#procTip{position:absolute;z-index:5;top:0;left:0;width:300px;max-width:calc(100vw - 32px);padding:14px 18px 16px;border-radius:18px;font:400 15px/1.42 var(--ui);opacity:0;transition:opacity .18s;pointer-events:none}
+#procTip.on{opacity:1}
+#procTip b{display:block;margin-bottom:4px;font:500 17px/1.25 var(--text)}
 
 /* Кейс */
 .doc{outline:0}
@@ -159,4 +181,4 @@ aside button{min-height:44px;padding:0 16px;border:0;border-radius:22px;backgrou
   #tuneBtn svg{display:block;margin:auto}
   #tuneBtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
-@media(prefers-reduced-motion:reduce){.page.on *{transition:opacity .2s!important}.page *{transform:none!important}#clock line{transform:none}.doc .body>*{transition:opacity .2s}.doc.pre .body>*{transform:none}}
+@media(prefers-reduced-motion:reduce){.page.on :is(h1,.lead,.big,.acts,li,figure,#more){transition:opacity .2s!important}.page :is(h1,.lead,.big,.acts,li,figure,#more){transform:none!important}#clock line{transform:none}.doc .body>*{transition:opacity .2s}.doc.pre .body>*{transform:none}}

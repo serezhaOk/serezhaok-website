@@ -1,6 +1,6 @@
 {
 /* ───────── Настройки движения ───────── */
-const DEF = { lens: .04, zoom: .08, boost: .2, resp: .54, bounce: .16, stagger: 2, bend: .4, smooth: 12, resist: 420, dock: 1, radius: 22 }; // подобраны заказчиком
+const DEF = { lens: .04, zoom: .08, boost: .2, resp: .54, bounce: .16, stagger: 2, bend: .4, smooth: 12, resist: 420, dock: 1, radius: 22, see: 1.8, haze: 14, gap: 1, pace: 460 }; // подобраны заказчиком
 const PRESETS = {
   'Спокойно': { ...DEF, lens: .02, zoom: .04, boost: .1, resp: .8, bounce: 0, stagger: 8, bend: .2, smooth: 8 },
   'По умолчанию': DEF,
@@ -101,7 +101,7 @@ function layout() {
   document.documentElement.style.setProperty('--cw', caseW + 'px');
   for (const d of docCache.values()) sizeDoc(d);
   if (mode === 'case') measure();
-  if (PS.el) PS.max = Math.max(0, PS.el.offsetHeight - H);
+  Proc.layout(W, H); if (PS.el) PS.max = pageMax(PS.el);
 }
 const heroH = i => Math.min(G.caseW / clamp(tiles[i].m.ar0 || 1.4, 1.3, 1.78), H * (mobile ? .6 : .7));
 
@@ -248,12 +248,15 @@ function goHome(quiet) {
   sync(quiet);
   if (!page) tiles[last].hit.focus({ preventScroll: true });
 }
+const pageMax = el => el === Proc.el ? Proc.length(P) : Math.max(0, el.offsetHeight - H);
+let fly = null;                                              // перелёт по Process к выбранному шагу
+Proc.travel = (k, ms) => { flick = 0; const t = k * P.pace; if (calm.matches) PS.p = PS.t = t; else fly = { from: PS.p, to: t, ms, t: 0 }; lastInput = performance.now(); };
 function openPage(name, quiet) {
   const el = $('#page-' + name);
   if (PS.el === el) { PS.t = 0; return; }
   if (mode === 'page') closePage();
   else { under = mode; mode = 'page'; pull = flick = 0; mounted.forEach(d => leave(d.el)); mounted = []; dock.on = false; }
-  PS.el = el; PS.p = PS.t = 0; PS.max = Math.max(0, el.offsetHeight - H);
+  PS.el = el; PS.p = PS.t = 0; PS.max = pageMax(el); fly = null; if (el === Proc.el) Proc.open();
   el.style.transform = ''; el.inert = false; el.offsetWidth; el.classList.add('on'); clock.in = 0;
   sync(quiet); if (!quiet) el.focus({ preventScroll: true });
 }
@@ -295,7 +298,7 @@ addEventListener('hashchange', () => {
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
 function scrollBy(dy, fresh) {
   const now = performance.now(); lastInput = now;
-  if (mode !== 'case') { const S = mode === 'home' ? HS : PS; S.t = clamp(S.t + dy, 0, S.max); return; }
+  if (mode !== 'case') { fly = null; const S = mode === 'home' ? HS : PS; S.t = clamp(S.t + dy, 0, S.max); return; }
   if (fresh) {
     if (CS.spring) { CS.spring = false; CS.v = 0; CS.t = clamp(CS.p, 0, CS.max); }
     // тянуть край можно только новым жестом: инерция прошлого сюда не проходит
@@ -327,6 +330,7 @@ const onDown = e => {
   if (inDock(e.clientX, e.clientY)) { scrub = true; dock.on = true; dock.c = mobile ? e.clientX : e.clientY; }
   else { touching = true; armed = false; }
 };
+$('#pages').addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
 stage.addEventListener('pointerdown', onDown); $('#pages').addEventListener('pointerdown', onDown);
 addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
@@ -402,7 +406,9 @@ function step(dt, now) {
   if (flick) { const d = flick * dt; flick = Math.abs(flick) < 20 ? 0 : flick * Math.exp(-2.6 * dt); if (mode !== 'case') { const S = mode === 'home' ? HS : PS; S.t = clamp(S.t + d, 0, S.max); } else if (!CS.spring) CS.t = clamp(CS.t + d, 0, CS.max); }
   const lam = touching || flick ? 40 : P.smooth, was = HS.p;
   if (mode === 'home') HS.p = damp(HS.p, HS.t, lam, dt);
-  if (PS.el) { PS.p = damp(PS.p, PS.t, lam, dt); PS.el.style.transform = `translate3d(0,${-PS.p}px,0)`; if (PS.el.id === 'page-contact') clock.draw(dt); }
+  if (fly) { fly.t += dt * 1000 / fly.ms; const e = fly.t < .5 ? 4 * fly.t ** 3 : 1 - (2 - 2 * fly.t) ** 3 / 2; PS.p = PS.t = fly.t >= 1 ? fly.to : mix(fly.from, fly.to, e); if (fly.t >= 1) fly = null; }
+  if (PS.el === Proc.el) { PS.p = damp(PS.p, PS.t, lam, dt); Proc.frame(PS.p, dt, mouse, P, calm.matches); }
+  else if (PS.el) { PS.p = damp(PS.p, PS.t, lam, dt); PS.el.style.transform = `translate3d(0,${-PS.p}px,0)`; if (PS.el.id === 'page-contact') clock.draw(dt); }
   menu.step(dt);
   const speed = 1 - Math.exp(-Math.abs(HS.p - was) / dt / 1500);
   lensV = damp(lensV, speed, speed > lensV ? 12 : 4.5, dt); // прогибается быстро, расправляется медленнее
@@ -529,7 +535,7 @@ function dom(L) {
 
 /* ───────── Меню ───────── */
 /* У баббла пружинят два края. Передний быстрее заднего, поэтому на лету он вытягивается, как капля */
-const PAGES = ['experience', 'contact'];
+const PAGES = ['process', 'experience', 'contact']; // experience в меню нет, открывается по адресу
 const menu = { links: [...document.querySelectorAll('#menu a')], el: $('#bubble'), on: false, a: 0, b: 0, va: 0, vb: 0, ta: 0, tb: 0,
   to(link) {
     if (!link) { this.on = false; this.el.classList.remove('on'); return; }
@@ -577,6 +583,7 @@ $('#copyMail').addEventListener('click', async e => {
 
 /* ───────── Панель настроек ───────── */
 const FIELDS = [
+  ['Process', [['see', 'Глубина видимости, шагов', .4, 5, .1], ['haze', 'Сила размытия, px', 0, 40, 1], ['gap', 'Расстояние между шагами', .5, 2.5, .05], ['pace', 'Скролл на один шаг, px', 150, 1000, 10]]],
   ['Линза', [['lens', 'Впуклость в покое', 0, 1, .02], ['boost', 'Впуклость от скорости скролла', 0, 2.5, .05], ['zoom', 'Отдаление центра от скорости', 0, .4, .01]]],
   ['Переходы', [['resp', 'Длительность, с', .25, 1.6, .01], ['bounce', 'Упругость', 0, .6, .01], ['stagger', 'Задержка между превью, мс', 0, 60, 1], ['bend', 'Изгиб в полёте', 0, 3, .1]]],
   ['Скролл', [['smooth', 'Отзывчивость', 3, 24, .5], ['resist', 'Сопротивление перед следующим', 120, 1200, 20]]],
@@ -593,7 +600,7 @@ const show = () => {
   try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {}
 };
 form.addEventListener('submit', e => e.preventDefault());
-form.addEventListener('input', e => { P[e.target.id.slice(2)] = +e.target.value; show(); });
+form.addEventListener('input', e => { const u = PS.p / P.pace; P[e.target.id.slice(2)] = +e.target.value; if (PS.el === Proc.el) { PS.max = pageMax(PS.el); PS.p = PS.t = u * P.pace; } show(); });
 form.addEventListener('click', e => { const p = e.target.dataset.preset; if (p) { Object.assign(P, PRESETS[p]); show(); } });
 tuneBtn.addEventListener('click', () => { form.hidden = !form.hidden; tuneBtn.setAttribute('aria-expanded', !form.hidden); $('span', tuneBtn).textContent = form.hidden ? 'Настройки' : 'Свернуть'; });
 $('#slowBtn').addEventListener('click', e => { slow = !slow; e.target.setAttribute('aria-pressed', slow); });
