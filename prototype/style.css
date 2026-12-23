@@ -76,6 +76,7 @@ a{color:inherit}
 .cols>div{flex:0 1 580px}
 .big+.acts{margin-top:36px}
 .acts+.acts{margin-top:8px}
+.acts+.cv{margin-top:28px}
 #clock{flex:0 1 270px;margin:0;text-align:center;font:400 16px/1.4 var(--ui);color:var(--dim)}
 #clock svg{display:block;width:100%}
 #clock figcaption{margin-top:16px}
