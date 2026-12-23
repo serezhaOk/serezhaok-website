@@ -5,7 +5,7 @@ window.Proc = (() => {
   const D = window.PROCESS, el = document.querySelector('#page-process'), cv = el.querySelector('canvas'), g = cv.getContext('2d');
   const card = el.querySelector('#procTip'), world = el.querySelector('.world');
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
-  const INK = '17,17,17', AGENT = '0,119,230', F = 900; // F — расстояние до точки резкости
+  const INK = '17,17,17', F = 900; // F — расстояние до точки резкости
   const nodes = [], by = {};
   const add = (tag, cls, html, o) => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; world.append(e); const n = { el: e, x: 0, rx: 0, ry: 0, ...o }; nodes.push(n); if (n.id) by[n.id] = n; return n; };
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -46,55 +46,53 @@ window.Proc = (() => {
     const r = Math.min(devicePixelRatio || 1, 2); cv.width = W * r; cv.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
     el.style.setProperty('--u', U);
   }
-  /* линия из мировых точек: каждый отрезок получает свой туман, размытие заменяет широкий бледный штрих */
-  function stroke(pts, { dash, color = INK, base = 1, grow = 1 }) {
-    const m = pts.length - 1, till = grow * m;
-    let a = project(pts[0]); g.lineCap = dash ? 'round' : 'butt';
-    for (let i = 0; i < m && i < till; i++) {
-      const full = project(pts[i + 1]);
-      let b = full;
-      if (a && b && till < i + 1) { const t = till - i; b = { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), s: mix(a.s, b.s, t), d: mix(a.d, b.d, t) }; }
-      if (a && b && !(dash && i % 2)) {
-        const d = (a.d + b.d) / 2, w = 1.6 * U * Math.min(2.2, (a.s + b.s) / 2), bl = soft(d) * .7, al = fog(d) * base * Math.min(1, 1.6 * w / (w + bl));
-        if (al > .01) { g.strokeStyle = `rgba(${color},${al})`; g.lineWidth = w + bl; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
-      }
-      a = full;
+  /* Одна линия — один путь постоянной толщины; туман вдоль неё даёт градиент прозрачности */
+  function line(world, { dash, base = .55, grow = 1, arrow }) {
+    const m = world.length - 1, end = grow * m, pts = [];
+    for (let i = 0; i <= m && i < end + 1; i++) {
+      let q = world[i];
+      if (i > end) { const o = world[i - 1], t = end - i + 1; q = { k: mix(o.k, q.k, t), x: mix(o.x, q.x, t), y: mix(o.y, q.y, t) }; }
+      const s = project(q), al = s ? fog(s.d) : 0;
+      if (al > .004) { s.al = al; pts.push(s); } else if (pts.length) break;
     }
-    return a;
+    if (pts.length < 2) return;
+    const a = pts[0], b = pts.at(-1), dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy || 1, w = clamp(1.5 * U, 1.25, 2.25);
+    const gr = g.createLinearGradient(a.x, a.y, b.x, b.y); let at0 = 0;
+    for (const q of pts) { at0 = clamp(((q.x - a.x) * dx + (q.y - a.y) * dy) / len, at0, 1); gr.addColorStop(at0, `rgba(${INK},${q.al * base})`); }
+    g.strokeStyle = gr; g.lineWidth = w; g.setLineDash(dash ? [w * 3, w * 3] : []); g.beginPath(); g.moveTo(a.x, a.y);
+    for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    g.lineTo(b.x, b.y); g.stroke();
+    if (!arrow || grow < 1) return;
+    const o = pts.at(-3) || a, t = Math.atan2(b.y - o.y, b.x - o.x), l = 6.5 * U * clamp(b.s, .5, 1.3);
+    g.setLineDash([]); g.strokeStyle = `rgba(${INK},${b.al * base})`; g.beginPath();
+    g.moveTo(b.x - Math.cos(t - .75) * l, b.y - Math.sin(t - .75) * l); g.lineTo(b.x, b.y); g.lineTo(b.x - Math.cos(t + .75) * l, b.y - Math.sin(t + .75) * l); g.stroke();
   }
-  function head(from, to, color, base) {
-    const a = project(from), b = project(to); if (!a || !b) return;
-    const al = fog(b.d) * base; if (al < .02) return;
-    const t = Math.atan2(b.y - a.y, b.x - a.x), l = 8 * U * Math.min(2, b.s), w = 1.6 * U * Math.min(2.2, b.s), bl = soft(b.d) * .3;
-    g.lineCap = 'round'; g.strokeStyle = `rgba(${color},${al * Math.min(1, 1.6 * w / (w + bl))})`; g.lineWidth = w + bl; g.beginPath();
-    g.moveTo(b.x - Math.cos(t - .62) * l, b.y - Math.sin(t - .62) * l); g.lineTo(b.x, b.y); g.lineTo(b.x - Math.cos(t + .62) * l, b.y - Math.sin(t + .62) * l); g.stroke();
-  }
-  // выход сверху овала и вход снизу, со сдвигом в сторону соседа
-  const port = (nd, other, up) => { const dx = clamp((other.x - nd.x) * .35, -nd.rx * .6, nd.rx * .6), y = nd.rx ? nd.ry * Math.sqrt(1 - (dx / nd.rx) ** 2) : 0; return pt(nd.k, nd.x + dx, up ? -y - (nd.rx ? 2 : 0) : y + (nd.rx ? 5 : 0)); };
-  const between = (a, b, m) => Array.from({ length: m + 1 }, (_, i) => { const t = i / m; return { k: mix(a.k, b.k, t), x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) }; });
+  // от середины верхней грани к середине нижней: из блока выходит и в блок входит вертикально
+  const GAP = 7;
+  const curve = (a, b) => Array.from({ length: 33 }, (_, i) => { const t = i / 32, p = pt(a.k, a.x, a.rx ? -a.ry - GAP : 0), q = pt(b.k, b.x, b.rx ? b.ry + GAP : 0); return { k: mix(p.k, q.k, t), x: mix(p.x, q.x, smooth(t)), y: mix(p.y, q.y, t) }; });
+  // четверть дуги от боковой грани блока к направляющей вдоль стенки
+  const bend = (nd, x, dir, gap) => Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2, x0 = nd.x + Math.sign(x) * (nd.rx + gap); return pt(nd.k + dir * .3 * (1 - Math.cos(t)), mix(x0, x, Math.sin(t))); });
 
   function draw(still) {
-    g.clearRect(0, 0, W, H); g.lineCap = 'round'; g.lineJoin = 'round';
+    g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
     if (!still) for (const q of dust) {
       const span = P.see + 1.4, k = at - .7 + (((q.k * span - at) % span) + span) % span, p = project({ k, x: cam.x + Math.cos(q.a) * q.r * W * .7, y: roadY(k) + Math.sin(q.a) * q.r * H * .7 });
       if (!p) continue; const al = fog(p.d) * .5, r = q.s * p.s + soft(p.d) * .25; if (al < .02) continue;
       g.fillStyle = `rgba(120,116,140,${al * q.s / (q.s + soft(p.d) * .3)})`; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.3); g.fill();
     }
-    for (const b of D.back) {
-      const a = by[b.from], side = Math.sign(b.x), far = Math.min(...b.to.map(t => by[t].k));
-      if (at - .8 > a.k) continue;
-      const lo = Math.max(far, at - .85), hi = Math.min(a.k, at + P.see + .3), N = Math.ceil((hi - lo) * 40);
-      if (N > 0) stroke(Array.from({ length: N + 1 }, (_, i) => pt(mix(lo, hi, i / N), b.x)), { base: .5 });
-      stroke([pt(a.k, a.x + side * a.rx), pt(a.k, b.x)], { base: .5 });
-      for (const t of b.to) { const q = by[t], z = pt(q.k, q.x + side * (q.rx + 5)), s = pt(q.k, b.x); stroke([s, z], { base: .5 }); head(s, z, INK, .5); }
+    for (const { from, to, x } of D.back) {
+      const b = { to, x: W < 810 ? x : x * 1.2 }, a = by[from], far = Math.min(...b.to.map(t => by[t].k)) + .3, lo = Math.max(far, at - .7), hi = Math.min(a.k - .3, at + P.see + .2), N = Math.ceil((hi - lo) * 24);
+      const rail = N > 0 ? Array.from({ length: N + 1 }, (_, i) => pt(mix(lo, hi, i / N), b.x)) : [];
+      const out = bend(a, b.x, -1, GAP).reverse(), first = by[b.to.find(t => by[t].k + .3 === far)];
+      line([...(lo === far ? bend(first, b.x, 1, GAP) : []), ...rail, ...(hi === a.k - .3 ? out : [])], { base: .28 });
+      for (const t of b.to) line(bend(by[t], b.x, 1, GAP).reverse(), { base: by[t] === first ? 0 : .28, arrow: true });
+      const p = pt(first.k, first.x + Math.sign(b.x) * (first.rx + GAP + 5)), q = pt(first.k, first.x + Math.sign(b.x) * (first.rx + GAP));
+      line([p, q], { base: .28, arrow: true });
     }
     for (const e of edges) {
-      if (e.b.k < at - .8 || e.a.k > at + P.see + .4) continue;
-      if (at < e.a.k - .78) continue;
-      const a = port(e.a, e.b, true), b = port(e.b, e.a, false), grow = smooth(clamp((at - e.a.k + .8) / .75)), pts = between(a, b, e.dash ? 17 : 48);
-      stroke(pts, { dash: e.dash, grow }); if (e.arrow && grow > .98) head(pts.at(-2), b, INK, 1);
+      if (e.b.k < at - .8 || e.a.k > at + P.see + .4 || at < e.a.k - .78) continue;
+      line(curve(e.a, e.b), { dash: e.dash, grow: smooth(clamp((at - e.a.k + .8) / .75)), arrow: e.arrow });
     }
-    const j = project(pt(by.join.k, 0)); if (j && fog(j.d) > .02) { g.fillStyle = `rgba(${INK},${fog(j.d)})`; g.beginPath(); g.arc(j.x, j.y, 3.6 * U * j.s + soft(j.d) * .3, 0, 6.3); g.fill(); }
   }
   function place() {
     for (const nd of nodes) {
