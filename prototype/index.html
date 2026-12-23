@@ -86,7 +86,7 @@
 <script src="data.js"></script>
 <script src="jobs.js"></script>
 <script src="gl.js"></script>
-<script>window.LIKES_API = "";</script>
+<script>window.LIKES_API = location.hostname === "localhost" ? "" : "https://serezhaok-likes.serezhaok.workers.dev";</script>
 <script src="like.js"></script>
 <script src="app.js"></script>
 </body>

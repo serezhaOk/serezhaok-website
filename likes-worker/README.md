@@ -7,4 +7,4 @@ Cloudflare Worker с одним Durable Object, бесплатный тариф.
 - С одного адреса не больше 900 лайков и 90 запросов в минуту. Сами адреса не сохраняются.
 
 Новый кейс нужно добавить в `SLUGS` и выложить сервис заново: `npx wrangler deploy` из этой папки.
-Адрес сервиса задаётся в `prototype/index.html`, в `window.LIKES_API`.
+Сервис: https://serezhaok-likes.serezhaok.workers.dev. Адрес задаётся в `prototype/index.html`, в `window.LIKES_API`; с localhost лайки не отправляются.

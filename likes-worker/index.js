@@ -27,7 +27,10 @@ export default {
     const url = new URL(req.url), origin = req.headers.get('Origin') || '', known = env.ORIGINS.includes(origin);
     const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', Vary: 'Origin', ...(known && { 'Access-Control-Allow-Origin': origin }) } });
     const store = env.LIKES.getByName('all'), slug = url.pathname.match(/^\/likes\/([a-z0-9-]+)$/)?.[1];
-    if (req.method === 'GET' && url.pathname === '/likes') return reply(await store.all());
+    if (req.method === 'GET' && url.pathname === '/likes') {
+      const all = await store.all();
+      return reply(Object.fromEntries(env.SLUGS.filter(s => all[s]).map(s => [s, all[s]])));
+    }
     if (req.method !== 'POST' || !slug) return reply({ error: 'not found' }, 404);
     if (!known) return reply({ error: 'origin' }, 403);
     if (!env.SLUGS.includes(slug)) return reply({ error: 'unknown case' }, 404);
